@@ -1,0 +1,44 @@
+# RobinHood-Reporter
+
+Daily, educational market reports built from the Robinhood MCP server (`robinhood-trading`). Written in Go. The owner is new to trading: reports should explain concepts, not just list numbers.
+
+## Hard rule: read-only, never trade
+
+This project must never place, review, cancel, or approve an order, exercise an option, or change account state (watchlists, alerts, scans). No exceptions, including "just testing" or "simulate only".
+
+- The policy lives in `internal/guard/guard.go`: deny by default, with explicit allow (public market data) and ask (private account data) tiers.
+- Claude Code enforces it twice: `permissions.deny` in `.claude/settings.json`, and the `PreToolUse` hook `cmd/rh-guard`, which denies every Robinhood tool not on the allowlist, including tools the server adds later.
+- Go code that talks to the MCP server must call `guard.Check(tool)` before every tool call. `Check` rejects the ask tier too, because unattended runs have no human to approve.
+- Agents may not edit `.claude/settings.json` or `internal/guard/guard.go` (denied in settings). If a new read-only tool is needed, ask the user to add it, and update the settings allow list in the same change; `internal/guard/settings_test.go` fails if the two drift.
+- If a tool call is blocked, stop and tell the user. Do not retry or look for a workaround.
+- One Robinhood account is agent-enabled and the OAuth scope (`internal`) is not read-only, so these guards are the real safety boundary, not a formality.
+
+## Working style
+
+- Create scripts for repetitive tasks to save tokens. If a step is done more than once (fetching, formatting, checks, setup), turn it into a script or a Go command instead of re-deriving it each run.
+- Self-improve: when a mistake happens or a process can be better, capture the fix as a script, a skill (`.claude/skills/`), or a note in this file, whichever fits. Skill and doc changes may be made directly and must be listed in that day's report under "What I changed and why". Go code changes go on a branch for the user to review. Guardrail files are never touched.
+- Keep dependencies minimal; prefer the standard library.
+
+## Commands
+
+- Test: `go test ./...`
+- Vet/format: `go vet ./...` and `gofmt -l .`
+- Reporter: `go run ./cmd/reporter <login|check|call|fetch|missing>` (see the doc comment in `cmd/reporter/main.go` for flags and exit codes). Use `call <tool> '<json>'` to inspect a read-only tool's raw response instead of writing a one-off script.
+- The environment is Windows; `make` and `jq` are not installed.
+
+## Running the reporter
+
+- `/start-reporter` starts the always-on run (health check, weekday 3:35pm CT schedule, catch-up). The schedule fires `/daily-report`.
+- Design and decisions: `docs/design.md`.
+
+## Layout
+
+- `internal/guard`: the read-only tool policy and its tests.
+- `cmd/rh-guard`: Claude Code PreToolUse hook that enforces the policy.
+- `internal/rhauth`: the reporter's own Robinhood OAuth login. Credentials live in `%APPDATA%\robinhood-reporter`.
+- `internal/rhmcp`: the guarded MCP client; the only path from Go to Robinhood.
+- `internal/report`: fetches data, computes moves, renders the report skeleton. `testdata/` holds recorded responses for a neutral watchlist; keep the user's tickers out of fixtures.
+- `scripts/notify.ps1`: desktop notification.
+- `.claude/skills/`: `daily-report`, `start-reporter`.
+- `reports/` (gitignored): `DATE.md`, `DATE/data.json`, `DATE/raw/`, `concepts.json`. `config/watchlist.local.json` (gitignored): followed tickers.
+- `docs/mcp-research.md`: what the Robinhood MCP offers, data quirks, and auth findings. Read it before changing data fetching.

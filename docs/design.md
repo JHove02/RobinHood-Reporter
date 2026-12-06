@@ -1,0 +1,57 @@
+# Design
+
+Agreed with the user on 2026-12-06. See `docs/mcp-research.md` for data and auth facts.
+
+## Purpose
+
+A daily, educational recap of the US market after the close, for an owner who is new to trading. Strictly read-only: never trades, never changes account state (see CLAUDE.md).
+
+## Run model
+
+- An always-open Claude Code session. The user runs `/start-reporter`, which:
+  - creates a session cron for weekdays at 3:35pm CT (market closes 3:00pm CT);
+  - renews the cron when it reaches Claude Code's 30-day expiry (the final run says so);
+  - checks for missed trading days (PC off or asleep) and generates those reports late.
+- PC sleep settings are left alone; catch-up covers missed runs.
+- Days with no trading session (weekends, holidays) produce no report.
+
+## Pipeline for one report
+
+1. **Fetch (Go, deterministic):** `cmd/reporter` logs in to the Robinhood MCP with its own OAuth client, calls only `guard.Allow` tools, and writes the day's raw data plus pre-computed tables to `reports/YYYY-MM-DD/`.
+   - Fallback if Robinhood refuses the Go client: Claude fetches through MCP tools, and a PostToolUse hook saves raw responses verbatim so numbers never pass through the model.
+2. **Write (Claude):** reads the data and tables, uses built-in web search for free news that backs up the data (sources linked; no unsourced causes; say so when the reason is unknown), and writes `reports/YYYY-MM-DD.md`.
+3. **Notify:** Windows desktop notification with the report path.
+
+## Report outline (about a 5-minute read, 800–1,200 words)
+
+1. The day in one sentence
+2. Big picture: S&P 500, Nasdaq-100, Dow, VIX, with daily change
+3. Sectors: the 11 SPDR sector ETFs ranked
+4. Your tickers: daily move, 52-week position, RSI, analyst target (prices only, no holdings)
+5. Biggest movers: Robinhood "Daily movers" list, with sourced news
+6. Concept of the day: one concept drawn from today's data, never repeated (tracked in `reports/concepts.json`)
+7. Tomorrow: earnings from large caps and from followed tickers
+8. What I changed and why
+
+Jargon gets a one-line explanation the first time it appears in a report.
+
+## Data and privacy
+
+- Followed tickers: `config/watchlist.local.json` (gitignored; symbols only, from the user's holdings).
+- The user's portfolio (quantities, costs, balances) never appears in reports.
+- `reports/` is gitignored. The repo lives in OneDrive, so reports and the ticker config sync there.
+- The OAuth token can trade (the only scope is `internal`), so it lives in `%APPDATA%\robinhood-reporter\`, outside the repo and outside OneDrive.
+
+## Self-improvement
+
+- Repetitive steps become scripts or Go commands, to save tokens.
+- Lessons go into skills (`.claude/skills/`) or CLAUDE.md, listed in that day's report, committed locally to `main`, never pushed automatically.
+- Go code changes go on `agent/<topic>` branches for the user to review.
+- Guardrail files are never edited by agents.
+
+## Build order
+
+1. Test whether a Go OAuth client can log in to the Robinhood MCP (registration, PKCE browser login, refresh).
+2. `cmd/reporter fetch`: data collection, trading-day detection, missed-day detection.
+3. Skills `/daily-report` and `/start-reporter`, plus the notification script.
+4. First real report on the next trading close.

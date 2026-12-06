@@ -1,0 +1,49 @@
+# Robinhood MCP research
+
+Findings from probing the `robinhood-trading` MCP server on 2026-12-06 (a Sunday; the latest session was Friday 2026-12-04).
+
+## Connection and auth
+
+- Endpoint: `https://agent.robinhood.com/mcp/trading` (streamable HTTP). Unauthenticated calls return `401` with `WWW-Authenticate: Bearer resource_metadata=...`.
+- Standard MCP OAuth 2.1 (from `/.well-known/oauth-authorization-server/mcp/trading`):
+  - Dynamic client registration: `https://agent.robinhood.com/oauth/trading/register`
+  - Authorize: `https://robinhood.com/oauth` (browser login), PKCE `S256` only
+  - Token: `https://api.robinhood.com/oauth2/token/`, public client (`token_endpoint_auth_methods_supported: none`)
+  - Grants: `authorization_code`, `refresh_token`, so a one-time browser login can be followed by unattended runs.
+  - Only scope: `internal`. **There is no read-only scope**, so a token can do anything the agent can, including trading.
+- **Verified 2026-12-06:** dynamic registration accepts our own Go client with loopback redirect `http://127.0.0.1:47823/callback` (`internal/rhauth`). Login via `go run ./cmd/reporter login`; unattended health check via `go run ./cmd/reporter check` (exit 3 = browser login needed).
+- Access tokens lasted about 5–9 days. **Refresh tokens rotate on every refresh**, so the newest one must be persisted each time (`persistingSource` does this; a forced-expiry refresh was tested end to end).
+- Credentials live in `%APPDATA%\robinhood-reporter\credentials.json`, outside the repo and OneDrive.
+- The server listed 87 tools at first login, all classified by `internal/guard`.
+
+## Account safety facts
+
+- Exactly one brokerage account is agent-enabled (`get_accounts` → `agentic_allowed`). The others are read-only to the agent.
+- On 2026-12-06 that account initially had `human_must_approve_trades: false`. The user turned trade approvals on in the Robinhood app the same day (verified 21:06Z), so any order now waits for in-app approval. Only the user can change this setting; the repo guardrails stay the primary boundary regardless.
+
+## Useful read-only tools for a daily report
+
+| Need | Tool | Notes |
+|---|---|---|
+| Index levels | `get_indexes` → `get_index_quotes` | SPX, NDX, DJX (Dow at 1/100 scale), VIX available. **RUT is restricted.** Quote has `value` only, with no previous close; use `get_index_historicals` (needs index UUID, interval required) for daily change. |
+| Stocks/ETFs | `get_equity_quotes` | `last_trade_price` plus `last_non_reg_trade_price` (after hours); daily change uses `adjusted_previous_close`; `close.price` is the official settled close. Above 20 symbols, `closes` is omitted. |
+| Sectors | `get_equity_quotes` on sector ETFs | XLK, XLF, XLE, XLV, etc. work as a sector proxy. |
+| Price history | `get_equity_historicals` | OHLCV; auto interval; 75 symbols per call with an explicit interval. Current day's bar only appears after close. |
+| Technicals | `get_equity_technical_indicators` | Computed server-side: RSI, MACD, SMA/EMA, Bollinger, ATR, VWAP, and more. Up to 10 symbols; `output: latest` keeps responses small. Good for "concept of the day". |
+| Fundamentals | `get_equity_fundamentals` | P/E, P/B, market cap, 52-week range, dividends, company profile. 20 symbols max. |
+| Analyst views | `get_equity_analyst_ratings` | Price targets, buy/hold/sell counts. 75 symbols. |
+| Earnings | `get_earnings_calendar` | Up to 31-day window; `filter: high_market_cap` for >$1B names; `eps.actual == null` means not yet reported. `get_earnings_results` per symbol for surprise history. |
+| Movers/popular | `get_popular_watchlists` → `get_watchlist_items` | Curated lists include "Daily movers", "100 most popular", "Trending stocks", and "Upcoming earnings". Items have no prices; quote them separately. |
+| Screens | `preview_scan`, `get_scanner_datapoints` | Ad-hoc screens without saving anything. |
+| Crypto | `get_crypto_quotes` | e.g. BTC-USD. |
+| Other | `get_politician_trades` (needs a name or symbol; disclosures lag up to 45 days), `get_sec_filing*`, `get_financials`, options chains/quotes |
+
+## Gaps
+
+- **No news or headlines tool**, so the MCP alone cannot explain *why* something moved.
+- No economic calendar (CPI, jobs report, Fed meetings).
+- Each response includes a `guide` field with interpretation rules (e.g. use the fresher of regular vs. after-hours price). Honor these when rendering.
+
+## Sample: Friday 2026-12-04 close
+
+SPY 728.14 (prev 739.18, −1.5%), QQQ 654.56 (prev 672.16, −2.6%), DIA −0.8%, IWM −0.3%, XLK −3.8%, XLV +1.6%. VIX 21.67. SPY daily RSI(14) 44.7. That's a tech-led selloff with rotation into healthcare: the kind of day an educational report should explain.

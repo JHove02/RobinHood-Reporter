@@ -1,0 +1,56 @@
+---
+name: daily-report
+description: Write today's educational market recap (and any missed sessions) from Robinhood data.
+disable-model-invocation: true
+---
+
+# Daily report
+
+Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go owns every number; you own the explanations. Run all commands from the repo root.
+
+## Steps
+
+1. **Find the sessions to write.** Run `go run ./cmd/reporter missing`. It prints dates oldest first, one per line.
+   - No output: nothing to do (weekend, holiday, or already written). End quietly.
+   - Exit 3: the Robinhood login expired. Run the notify script (step 8) with the message "Robinhood login needed: run `go run ./cmd/reporter login`", then stop.
+
+2. **For each date, oldest first, fetch the data.** Run `go run ./cmd/reporter fetch -date <DATE>`. It prints the report path `reports/<DATE>.md`. Exit 4 (no session) or 5 (already finished): move to the next date.
+
+3. **Read the inputs:** `reports/<DATE>.md` (tables plus `<!-- WRITE: id | guidance -->` placeholders), `reports/<DATE>/data.json` (any number you cite beyond the tables), and `reports/concepts.json` (concepts already taught; create it as `[]` if missing).
+
+4. **Research the news** with the built-in WebSearch in `standard` mode, sending all searches in one turn. Cover:
+   - the day's overall market story;
+   - the top and bottom sectors;
+   - followed tickers that moved 2% or more;
+   - the 3–5 most interesting movers;
+   - the followed tickers' upcoming earnings.
+
+   Use only free sources.
+
+5. **Write each section** by replacing its placeholder with prose that follows its guidance and the writing rules below. Leave the `changes` placeholder for step 7.
+
+6. **Record the concept.** Append `{"date": "<DATE>", "concept": "<name>", "summary": "<one line>"}` to `reports/concepts.json`.
+
+7. **Capture lessons.** Look back over this run for anything that failed, needed a retry, was done by hand more than once, or that the user corrected earlier. Turn each into a lasting fix:
+   - a repeated manual step becomes a script in `scripts/` or a `reporter` subcommand;
+   - a better process becomes an edit to this skill or to CLAUDE.md.
+
+   Commit skill, script, and doc edits locally on `main`, naming the files explicitly (`reports/` and `config/` stay out of git) and without pushing. Go code changes go on a new `agent/<topic>` branch with `go test ./...` passing, then switch back to `main`. Finally, replace the `changes` placeholder with one line per change and why, or "No changes today."
+
+8. **Verify, then notify.** The report is done when `grep -c "<!-- WRITE:" reports/<DATE>.md` prints `0`. Then run:
+   `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/notify.ps1 -Title "Market recap ready" -Message "reports/<DATE>.md"`
+
+9. **Renew the schedule** if the scheduler said this is the recurring job's final run: do the scheduling step of `.claude/skills/start-reporter/SKILL.md`.
+
+## Writing rules
+
+- **Reader:** someone learning how markets work. Write in plain English, in short paragraphs, as a patient teacher.
+- **Numbers:** quote only numbers that appear in the report tables or in `data.json`, rounded as the tables show them.
+- **Causes:** every claim about *why* something moved carries an inline Markdown link to its source. When the news gives no reason, say the reason isn't clear from available news.
+- **Jargon:** define each term in a few words the first time it appears in the report (RSI, ETF, EPS, sector rotation, and so on).
+- **Privacy:** discuss followed tickers only through price, news, and the table metrics. Holdings, share counts, and personal gains stay out.
+- **Stance:** describe what happened and what it means. Leave buy and sell decisions to the reader.
+- **Length:** 800–1,200 words of prose in total.
+- **Data notes:** when the `Data notes` block lists a gap, mention it in the affected section.
+- **Catch-up reports** (`mode: historical` in `data.json`): write in the past tense and open with one line saying this recap was written after the fact.
+- **Concept of the day:** pick one concept not yet in `concepts.json` that today's numbers illustrate, and explain it using today's example.

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go build *)",
+      "Bash(gofmt *)",
+      "mcp__robinhood-trading__search",
+      "mcp__robinhood-trading__get_indexes",
+      "mcp__robinhood-trading__get_index_quotes",
+      "mcp__robinhood-trading__get_index_historicals",
+      "mcp__robinhood-trading__get_equity_quotes",
+      "mcp__robinhood-trading__get_equity_historicals",
+      "mcp__robinhood-trading__get_equity_technical_indicators",
+      "mcp__robinhood-trading__get_equity_fundamentals",
+      "mcp__robinhood-trading__get_equity_analyst_ratings",
+      "mcp__robinhood-trading__get_equity_price_book",
+      "mcp__robinhood-trading__get_equity_tradability",
+      "mcp__robinhood-trading__get_earnings_calendar",
+      "mcp__robinhood-trading__get_earnings_results",
+      "mcp__robinhood-trading__get_financials",
+      "mcp__robinhood-trading__get_sec_filing",
+      "mcp__robinhood-trading__get_sec_filing_facts",
+      "mcp__robinhood-trading__get_sec_filing_facts_catalog",
+      "mcp__robinhood-trading__get_sec_filing_index",
+      "mcp__robinhood-trading__get_politician_trades",
+      "mcp__robinhood-trading__get_popular_watchlists",
+      "mcp__robinhood-trading__get_watchlist_items",
+      "mcp__robinhood-trading__get_crypto_quotes",
+      "mcp__robinhood-trading__get_currency_pairs",
+      "mcp__robinhood-trading__get_option_chains",
+      "mcp__robinhood-trading__get_option_instruments",
+      "mcp__robinhood-trading__get_option_quotes",
+      "mcp__robinhood-trading__get_option_historicals",
+      "mcp__robinhood-trading__get_scanner_datapoints",
+      "mcp__robinhood-trading__get_scanner_filter_specs",
+      "mcp__robinhood-trading__preview_scan",
+      "mcp__robinhood-trading__get_scans",
+      "mcp__robinhood-trading__run_scan"
+    ],
+    "deny": [
+      "mcp__robinhood-trading__place_equity_order",
+      "mcp__robinhood-trading__place_option_order",
+      "mcp__robinhood-trading__place_crypto_order",
+      "mcp__robinhood-trading__place_advanced_order",
+      "mcp__robinhood-trading__review_equity_order",
+      "mcp__robinhood-trading__review_option_order",
+      "mcp__robinhood-trading__review_advanced_order",
+      "mcp__robinhood-trading__preview_crypto_order",
+      "mcp__robinhood-trading__cancel_equity_order",
+      "mcp__robinhood-trading__cancel_option_order",
+      "mcp__robinhood-trading__cancel_crypto_order",
+      "mcp__robinhood-trading__cancel_advanced_order",
+      "mcp__robinhood-trading__exercise_option",
+      "mcp__robinhood-trading__cancel_option_exercise",
+      "mcp__robinhood-trading__decline_trade_approval",
+      "mcp__robinhood-trading__create_watchlist",
+      "mcp__robinhood-trading__update_watchlist",
+      "mcp__robinhood-trading__add_to_watchlist",
+      "mcp__robinhood-trading__remove_from_watchlist",
+      "mcp__robinhood-trading__add_option_to_watchlist",
+      "mcp__robinhood-trading__remove_option_from_watchlist",
+      "mcp__robinhood-trading__follow_watchlist",
+      "mcp__robinhood-trading__unfollow_watchlist",
+      "mcp__robinhood-trading__create_alert",
+      "mcp__robinhood-trading__update_alert",
+      "mcp__robinhood-trading__delete_alert",
+      "mcp__robinhood-trading__mark_alerts_read",
+      "mcp__robinhood-trading__create_scan",
+      "mcp__robinhood-trading__update_scan_config",
+      "mcp__robinhood-trading__update_scan_filters",
+      "mcp__robinhood-trading__get_bank_accounts",
+      "mcp__robinhood-trading__get_banking_transactions",
+      "mcp__robinhood-trading__get_credit_card_account",
+      "mcp__robinhood-trading__get_credit_transactions",
+      "mcp__robinhood-trading__get_crypto_account_onboarding_info",
+      "mcp__robinhood-trading__get_limited_margin_upgrade_info",
+      "mcp__robinhood-trading__get_option_level_upgrade_info",
+      "Edit(.claude/settings.json)",
+      "Edit(internal/guard/guard.go)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__robinhood-trading__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "go -C \"$CLAUDE_PROJECT_DIR\" run ./cmd/rh-guard || exit 2",
+            "timeout": 60,
+            "statusMessage": "Checking Robinhood read-only guard"
+          }
+        ]
+      }
+    ]
+  }
+}

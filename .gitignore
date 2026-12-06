@@ -1,0 +1,24 @@
+# Build output
+/bin/
+*.exe
+*.test
+*.out
+
+# Local Claude Code overrides
+.claude/settings.local.json
+
+# Secrets and tokens (OAuth tokens must never be committed)
+.env
+*.token
+token*.json
+credentials*.json
+
+# Editor/OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private: followed tickers and generated reports
+/config/*.local.json
+/reports/
