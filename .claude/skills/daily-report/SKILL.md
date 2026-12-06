@@ -25,7 +25,7 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
    - the 3–5 most interesting movers;
    - the followed tickers' upcoming earnings.
 
-   Use only free sources.
+   Use only free sources. Write one query per company, using its name plus the full date (e.g. "Apple stock December 4 2026"); combined or undated queries mostly return articles from other days. One targeted follow-up batch is fine for a gap that matters. Small-cap movers often have no coverage; record "reason isn't clear" and move on.
 
 5. **Write each section** by replacing its placeholder with prose that follows its guidance and the writing rules below. Leave the `changes` placeholder for step 7.
 
@@ -37,7 +37,7 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 
    Commit skill, script, and doc edits locally on `main`, naming the files explicitly (`reports/` and `config/` stay out of git) and without pushing. Go code changes go on a new `agent/<topic>` branch with `go test ./...` passing, then switch back to `main`. Finally, replace the `changes` placeholder with one line per change and why, or "No changes today."
 
-8. **Verify, then notify.** The report is done when `grep -c "<!-- WRITE:" reports/<DATE>.md` prints `0`. Then run:
+8. **Verify, then notify.** The report is done when `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-report.ps1 -Date <DATE>` exits 0 (no placeholders left; it also warns when the prose is outside 800–1,200 words). Then run:
    `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/notify.ps1 -Title "Market recap ready" -Message "reports/<DATE>.md"`
 
 9. **Renew the schedule** if the scheduler said this is the recurring job's final run: do the scheduling step of `.claude/skills/start-reporter/SKILL.md`.
@@ -45,7 +45,7 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 ## Writing rules
 
 - **Reader:** someone learning how markets work. Write in plain English, in short paragraphs, as a patient teacher.
-- **Numbers:** quote only numbers that appear in the report tables or in `data.json`, rounded as the tables show them.
+- **Numbers:** every market figure (prices, changes, levels, estimates, market caps) comes from the report tables or `data.json`, rounded as the tables show them. Figures from news articles stay out. Definitional constants are fine (the VIX's 30-day window, RSI's 30/70 levels, the Dow's 30 stocks).
 - **Causes:** every claim about *why* something moved carries an inline Markdown link to its source. When the news gives no reason, say the reason isn't clear from available news.
 - **Jargon:** define each term in a few words the first time it appears in the report (RSI, ETF, EPS, sector rotation, and so on).
 - **Privacy:** discuss followed tickers only through price, news, and the table metrics. Holdings, share counts, and personal gains stay out.
