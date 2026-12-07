@@ -38,7 +38,7 @@ This project must never place, review, cancel, or approve an order, exercise an 
 - `internal/rhauth`: the reporter's own Robinhood OAuth login. Credentials live in `%APPDATA%\robinhood-reporter`.
 - `internal/rhmcp`: the guarded MCP client; the only path from Go to Robinhood.
 - `internal/report`: fetches data, computes moves, renders the report skeleton. `testdata/` holds recorded responses for a neutral watchlist; keep the user's tickers out of fixtures.
-- `scripts/notify.ps1`: desktop notification.
-- `.claude/skills/`: `daily-report`, `start-reporter`.
-- `reports/` (gitignored): `DATE.md`, `DATE/data.json`, `DATE/raw/`, `concepts.json`. `config/watchlist.local.json` (gitignored): followed tickers.
+- `scripts/`: `notify.ps1` (desktop notification), `check-report.ps1` (report done?), `cleanup-reports.ps1` (retention).
+- `.claude/skills/`: `daily-report`, `start-reporter`, `cleanup-reports`.
+- `reports/` (gitignored): `DATE.md`, `DATE/data.json`, `DATE/raw/`, `concepts.json`. Only the current and previous week's reports are kept (weeks start Monday); `concepts.json` is kept forever. `config/watchlist.local.json` (gitignored): followed tickers.
 - `docs/mcp-research.md`: what the Robinhood MCP offers, data quirks, and auth findings. Read it before changing data fetching.

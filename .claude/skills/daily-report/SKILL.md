@@ -11,7 +11,7 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 ## Steps
 
 1. **Find the sessions to write.** Run `go run ./cmd/reporter missing`. It prints dates oldest first, one per line.
-   - No output: nothing to do (weekend, holiday, or already written). End quietly.
+   - No output: nothing to write (weekend, holiday, or already written). Skip to step 9.
    - Exit 3: the Robinhood login expired. Run the notify script (step 8) with the message "Robinhood login needed: run `go run ./cmd/reporter login`", then stop.
 
 2. **For each date, oldest first, fetch the data.** Run `go run ./cmd/reporter fetch -date <DATE>`. It prints the report path `reports/<DATE>.md`. Exit 4 (no session) or 5 (already finished): move to the next date.
@@ -40,7 +40,9 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 8. **Verify, then notify.** The report is done when `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-report.ps1 -Date <DATE>` exits 0 (no placeholders left; it also warns when the prose is outside 800–1,200 words). Then run:
    `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/notify.ps1 -Title "Market recap ready" -Message "reports/<DATE>.md"`
 
-9. **Renew the schedule** if the scheduler said this is the recurring job's final run: do the scheduling step of `.claude/skills/start-reporter/SKILL.md`.
+9. **Clean up old reports.** After every date is written (and also when step 1 found nothing to do), follow `.claude/skills/cleanup-reports/SKILL.md`.
+
+10. **Renew the schedule** if the scheduler said this is the recurring job's final run: do the scheduling step of `.claude/skills/start-reporter/SKILL.md`.
 
 ## Writing rules
 

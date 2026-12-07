@@ -40,6 +40,7 @@ Jargon gets a one-line explanation the first time it appears in a report.
 - Followed tickers: `config/watchlist.local.json` (gitignored; symbols only, from the user's holdings).
 - The user's portfolio (quantities, costs, balances) never appears in reports.
 - `reports/` is gitignored. The repo lives in OneDrive, so reports and the ticker config sync there.
+- Retention: only the current and previous week's reports are kept (weeks start Monday). `/daily-report` runs `/cleanup-reports` at the end of every run. `reports/concepts.json` is never deleted.
 - The OAuth token can trade (the only scope is `internal`), so it lives in `%APPDATA%\robinhood-reporter\`, outside the repo and outside OneDrive.
 
 ## Self-improvement
