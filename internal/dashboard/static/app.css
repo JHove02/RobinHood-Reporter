@@ -220,3 +220,19 @@ tr.followed td { background: var(--zone); }
 .primer .wick { stroke: var(--ink-2); stroke-width: 2; }
 .primer .body.up { fill: var(--up); }
 .primer .body.down { fill: var(--down); }
+
+/* Reports list and past-report navigation */
+.report-nav { display: flex; justify-content: space-between; font-size: .9rem; margin-bottom: .75rem; }
+.report-list { list-style: none; padding: 0; margin: 0; }
+.report-list li { padding: .9rem 0; border-bottom: 1px solid var(--grid); }
+.report-list-head { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.report-list-intro p { margin: .3rem 0; }
+
+/* Concepts glossary */
+.glossary { margin: 0; }
+.concept { padding: .9rem 1rem; margin: 0 -1rem; border-bottom: 1px solid var(--grid); border-radius: 8px; scroll-margin-top: 4.5rem; }
+.concept:target { background: var(--zone); }
+.concept dt { font-weight: 650; font-size: 1.05rem; }
+.concept dd { margin: .2rem 0 0; }
+.concept dd p { margin: 0 0 .3rem; }
+#concept { scroll-margin-top: 4.5rem; }

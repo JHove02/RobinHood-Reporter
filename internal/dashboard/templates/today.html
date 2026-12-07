@@ -1,5 +1,6 @@
 {{define "content"}}
 {{$c := .Concepts}}
+{{if .Data.Live}}
 <section class="strip card" aria-labelledby="strip-h">
   <div class="strip-head">
     <h2 id="strip-h">Right now {{help "change" $c}}</h2>
@@ -8,11 +9,19 @@
   </div>
   <ul class="strip-list" id="strip-list" aria-live="polite"><li class="muted">Loading live prices…</li></ul>
 </section>
+{{end}}
 
-{{with .Data}}
+{{with .Data}}{{if .Report}}
 {{$d := .Report}}
 <article class="report">
   <header class="report-head">
+    {{if not .Live}}
+    <nav class="report-nav" aria-label="Other reports">
+      {{if .Prev}}<a href="/reports/{{.Prev}}">← {{.Prev}}</a>{{else}}<span></span>{{end}}
+      <a href="/reports">All reports</a>
+      {{if .Next}}<a href="/reports/{{.Next}}">{{.Next}} →</a>{{else}}<a href="/">Today →</a>{{end}}
+    </nav>
+    {{end}}
     <h1>Market recap: {{longDate .Date}}</h1>
     {{if eq $d.Mode "historical"}}<p class="muted">Written after the fact from daily closing prices.</p>{{end}}
     <div class="lede">{{.Intro}}</div>
@@ -110,7 +119,7 @@
     </div>
   </section>
 
-  <section class="sec">
+  <section class="sec" id="concept">
     <h2>Concept of the day</h2>
     <div class="sec-body single"><div class="prose">{{section .Sections "Concept of the day"}}</div></div>
   </section>
@@ -148,4 +157,4 @@
 {{else}}
 <div class="card"><p>No finished report yet. Reports appear here after <code>/daily-report</code> runs.</p></div>
 {{end}}
-{{end}}
+{{end}}{{end}}

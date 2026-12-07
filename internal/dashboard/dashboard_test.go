@@ -187,3 +187,64 @@ func TestCacheServesWithoutCalling(t *testing.T) {
 		t.Fatalf("got %s, %v", raw, err)
 	}
 }
+
+func TestReportsAndConceptsPages(t *testing.T) {
+	h := testServer(t).Handler()
+	host := "127.0.0.1:8765"
+
+	w := get(t, h, host, "/reports")
+	if w.Code != http.StatusOK {
+		t.Fatalf("/reports status %d", w.Code)
+	}
+	for _, want := range []string{`href="/reports/2026-12-04"`, "Friday, December 4, 2026", "Stocks fell on Friday.", "-1.47%", `href="/concepts#market-cap-weighting"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("/reports missing %q", want)
+		}
+	}
+
+	w = get(t, h, host, "/reports/2026-12-04")
+	if w.Code != http.StatusOK {
+		t.Fatalf("/reports/DATE status %d", w.Code)
+	}
+	body := w.Body.String()
+	if strings.Contains(body, `id="strip-list"`) {
+		t.Error("past report shows the live strip")
+	}
+	for _, want := range []string{"Health care led.", `href="/reports">All reports`, `id="concept"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("past report missing %q", want)
+		}
+	}
+	if w := get(t, h, host, "/"); !strings.Contains(w.Body.String(), `id="strip-list"`) {
+		t.Error("Today page lost the live strip")
+	}
+	if w := get(t, h, host, "/reports/2026-12-03"); w.Code != http.StatusNotFound {
+		t.Errorf("missing report: status %d, want 404", w.Code)
+	}
+	if w := get(t, h, host, "/reports/..%2Fsecret"); w.Code != http.StatusBadRequest {
+		t.Errorf("bad date: status %d, want 400", w.Code)
+	}
+
+	w = get(t, h, host, "/concepts")
+	if w.Code != http.StatusOK {
+		t.Fatalf("/concepts status %d", w.Code)
+	}
+	for _, want := range []string{`id="market-cap-weighting"`, "Market-cap weighting", `href="/reports/2026-12-04#concept"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("/concepts missing %q", want)
+		}
+	}
+}
+
+func TestEmptyReportsDir(t *testing.T) {
+	s, err := New("127.0.0.1:8765", t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	for _, p := range []string{"/", "/reports", "/concepts"} {
+		if w := get(t, h, "127.0.0.1:8765", p); w.Code != http.StatusOK {
+			t.Errorf("%s with no reports: status %d", p, w.Code)
+		}
+	}
+}

@@ -50,7 +50,7 @@ func New(addr, reportsDir string, watch []string) (*Server, error) {
 		tmpl:       map[string]*template.Template{},
 		allowHosts: map[string]bool{"127.0.0.1:" + port: true, "localhost:" + port: true},
 	}
-	for _, page := range []string{"today", "ticker", "search", "placeholder"} {
+	for _, page := range []string{"today", "ticker", "search", "reports", "concepts"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/partials.html", "templates/"+page+".html")
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", page, err)
@@ -68,8 +68,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.today)
 	mux.HandleFunc("GET /ticker/{symbol}", s.ticker)
 	mux.HandleFunc("GET /search", s.searchPage)
-	mux.HandleFunc("GET /reports", s.placeholder("Reports", "A list of every saved report, newest first. Coming after the prototype."))
-	mux.HandleFunc("GET /concepts", s.placeholder("Concepts", "A glossary of every concept of the day. Coming after the prototype."))
+	mux.HandleFunc("GET /reports", s.reportsList)
+	mux.HandleFunc("GET /reports/{date}", s.reportPage)
+	mux.HandleFunc("GET /concepts", s.conceptsPage)
 	mux.HandleFunc("GET /api/strip", s.apiStrip)
 	mux.HandleFunc("GET /api/bars/{symbol}", s.apiBars)
 	return s.hostCheck(mux)
@@ -105,20 +106,110 @@ type page struct {
 }
 
 type todayData struct {
-	Report    *report.Data
-	Date      string
-	Intro     template.HTML
-	Sections  map[string]template.HTML
-	SectorMax float64
-	MoverMax  float64
+	Live       bool   // show the live strip (Today page only)
+	Prev, Next string // neighbouring report dates, for past reports
+	Report     *report.Data
+	Date       string
+	Intro      template.HTML
+	Sections   map[string]template.HTML
+	SectorMax  float64
+	MoverMax   float64
 }
 
 func (s *Server) today(w http.ResponseWriter, r *http.Request) {
-	td, err := s.latestReport()
-	if err != nil {
-		log.Printf("today: %v", err)
+	td := &todayData{}
+	if dates := s.reportDates(); len(dates) > 0 {
+		var err error
+		if td, err = s.loadReport(dates[len(dates)-1]); err != nil {
+			log.Printf("today: %v", err)
+			td = &todayData{}
+		}
 	}
+	td.Live = true
 	s.render(w, "today", page{Title: "Today", Active: "today", Watch: s.watch, Data: td})
+}
+
+var validDate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// reportPage shows one saved report in the Today layout, without the live strip.
+func (s *Server) reportPage(w http.ResponseWriter, r *http.Request) {
+	date := r.PathValue("date")
+	if !validDate.MatchString(date) {
+		http.Error(w, "bad date", http.StatusBadRequest)
+		return
+	}
+	dates := s.reportDates()
+	i := sort.SearchStrings(dates, date)
+	if i == len(dates) || dates[i] != date {
+		http.Error(w, "no finished report for "+date+" (reports are kept for the current and previous week)", http.StatusNotFound)
+		return
+	}
+	td, err := s.loadReport(date)
+	if err != nil {
+		log.Printf("report %s: %v", date, err)
+		http.Error(w, "could not load report", http.StatusInternalServerError)
+		return
+	}
+	if i > 0 {
+		td.Prev = dates[i-1]
+	}
+	if i < len(dates)-1 {
+		td.Next = dates[i+1]
+	}
+	s.render(w, "today", page{Title: date, Active: "reports", Watch: s.watch, Data: td})
+}
+
+type reportEntry struct {
+	Date    string
+	Intro   template.HTML
+	SPX     *report.Move
+	Concept string
+}
+
+// reportsList lists finished reports, newest first.
+func (s *Server) reportsList(w http.ResponseWriter, r *http.Request) {
+	byDate := map[string]string{}
+	for _, c := range s.conceptList() {
+		byDate[c.Date] = c.Concept
+	}
+	var out []reportEntry
+	dates := s.reportDates()
+	for i := len(dates) - 1; i >= 0; i-- {
+		e := reportEntry{Date: dates[i], Concept: byDate[dates[i]]}
+		if td, err := s.loadReport(dates[i]); err == nil {
+			e.Intro = td.Intro
+			for _, m := range td.Report.Indexes {
+				if m.Symbol == "SPX" {
+					e.SPX = &m
+				}
+			}
+		}
+		out = append(out, e)
+	}
+	s.render(w, "reports", page{Title: "Reports", Active: "reports", Watch: s.watch, Data: out})
+}
+
+type conceptEntry struct {
+	Date      string `json:"date"`
+	Concept   string `json:"concept"`
+	Summary   string `json:"summary"`
+	Slug      string `json:"-"`
+	HasReport bool   `json:"-"`
+}
+
+// conceptsPage is the glossary of every concept of the day, A to Z.
+func (s *Server) conceptsPage(w http.ResponseWriter, r *http.Request) {
+	have := map[string]bool{}
+	for _, d := range s.reportDates() {
+		have[d] = true
+	}
+	cs := s.conceptList()
+	for i := range cs {
+		cs[i].Slug = slug(cs[i].Concept)
+		cs[i].HasReport = have[cs[i].Date]
+	}
+	sort.Slice(cs, func(i, j int) bool { return strings.ToLower(cs[i].Concept) < strings.ToLower(cs[j].Concept) })
+	s.render(w, "concepts", page{Title: "Concepts", Active: "concepts", Watch: s.watch, Data: cs})
 }
 
 func (s *Server) ticker(w http.ResponseWriter, r *http.Request) {
@@ -166,12 +257,6 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Data = data
 	s.render(w, "search", p)
-}
-
-func (s *Server) placeholder(title, msg string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		s.render(w, "placeholder", page{Title: title, Active: strings.ToLower(title), Watch: s.watch, Data: msg})
-	}
 }
 
 // --- JSON API ---
@@ -223,11 +308,11 @@ func (s *Server) render(w http.ResponseWriter, name string, p page) {
 
 var reportName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})\.md$`)
 
-// latestReport loads the newest finished report and its data.json.
-func (s *Server) latestReport() (*todayData, error) {
+// reportDates lists the dates of finished reports, oldest first.
+func (s *Server) reportDates() []string {
 	entries, err := os.ReadDir(s.reportsDir)
 	if err != nil {
-		return nil, err
+		return nil
 	}
 	var dates []string
 	for _, e := range entries {
@@ -235,12 +320,12 @@ func (s *Server) latestReport() (*todayData, error) {
 			dates = append(dates, m[1])
 		}
 	}
-	if len(dates) == 0 {
-		return nil, fmt.Errorf("no finished reports in %s", s.reportsDir)
-	}
 	sort.Strings(dates)
-	date := dates[len(dates)-1]
+	return dates
+}
 
+// loadReport loads a finished report's prose and its data.json.
+func (s *Server) loadReport(date string) (*todayData, error) {
 	raw, err := os.ReadFile(filepath.Join(s.reportsDir, date, "data.json"))
 	if err != nil {
 		return nil, err
@@ -268,19 +353,26 @@ func (s *Server) latestReport() (*todayData, error) {
 	return td, nil
 }
 
+// concepts returns the taught concepts, lowercased, for help-popover links.
 func (s *Server) concepts() map[string]bool {
 	out := map[string]bool{}
-	raw, err := os.ReadFile(filepath.Join(s.reportsDir, "concepts.json"))
-	if err != nil {
-		return out
-	}
-	var cs []struct{ Concept string }
-	if json.Unmarshal(raw, &cs) == nil {
-		for _, c := range cs {
-			out[strings.ToLower(c.Concept)] = true
-		}
+	for _, c := range s.conceptList() {
+		out[strings.ToLower(c.Concept)] = true
 	}
 	return out
+}
+
+func (s *Server) conceptList() []conceptEntry {
+	raw, err := os.ReadFile(filepath.Join(s.reportsDir, "concepts.json"))
+	if err != nil {
+		return nil
+	}
+	var cs []conceptEntry
+	if err := json.Unmarshal(raw, &cs); err != nil {
+		log.Printf("concepts.json: %v", err)
+		return nil
+	}
+	return cs
 }
 
 // splitSections returns the prose before the first "## " heading and each
@@ -429,6 +521,7 @@ var funcs = template.FuncMap{
 	},
 	"section": func(m map[string]template.HTML, k string) template.HTML { return m[k] },
 	"help":    help,
+	"slug":    slug,
 	"inc":     func(i int) int { return i + 1 },
 	"add":     func(a, b int) int { return a + b },
 	"dict": func(kv ...any) (map[string]any, error) {

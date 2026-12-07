@@ -51,7 +51,6 @@ Agreed with the user on 2026-12-06. A local web dashboard that pairs each day's 
 - Every metric has a **?** popover with a plain-English explanation, linking to the Concepts page when that concept has been taught.
 - The first candlestick chart shows a "How to read a candle" primer. It opens automatically the first time, tracked in `localStorage`.
 
-## Prototype (branch `agent/dashboard-prototype`)
+## Status
 
-- Today page (live strip, sections with visuals) and Ticker detail page, using real data. Search box included; Reports and Concepts appear as nav placeholders.
-- Throwaway by intent: it judges the feel and is not merged until the user approves.
+Built 2026-12-06 and merged to `main`: Today, Reports (list plus each past day in the Today layout, without the live strip), Concepts (A–Z glossary with anchors), Ticker detail, and Search. Still open: starting the dashboard from `/start-reporter`.

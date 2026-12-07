@@ -1,0 +1,19 @@
+{{define "content"}}
+<section class="card">
+  <h1>Concepts</h1>
+  <p class="muted">Every concept of the day so far, A to Z. Each was explained using that day's real market numbers.</p>
+  {{if .Data}}
+  <dl class="glossary">
+    {{range .Data}}
+    <div class="concept" id="{{.Slug}}">
+      <dt>{{.Concept}}</dt>
+      <dd>
+        <p>{{.Summary}}</p>
+        <span class="small muted">Taught {{longDate .Date}}{{if .HasReport}} · <a href="/reports/{{.Date}}#concept">Read the full explanation</a>{{end}}</span>
+      </dd>
+    </div>
+    {{end}}
+  </dl>
+  {{else}}<p>No concepts yet. Each daily report teaches one.</p>{{end}}
+</section>
+{{end}}

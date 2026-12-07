@@ -44,6 +44,11 @@ Findings from probing the `robinhood-trading` MCP server on 2026-12-06 (a Sunday
 - No economic calendar (CPI, jobs report, Fed meetings).
 - Each response includes a `guide` field with interpretation rules (e.g. use the fresher of regular vs. after-hours price). Honor these when rendering.
 
+## Data quirks
+
+- **`previous_close` rolls forward between sessions.** Late on the weekend (seen Sunday 2026-12-06 evening), `get_equity_quotes` already reports `previous_close_date` equal to the last session itself, so `adjusted_previous_close` is Friday's own close and "change vs previous close" is meaningless until the next open. Detect it (`previous_close_date` == ET date of `venue_last_trade_time`) and compare the settled `previous_close` with the prior daily bar instead. The dashboard does this (`internal/dashboard/market.go`).
+- **Last trade vs official close.** `last_trade_price` is the last regular-session print; the official settled close can differ by a few cents. The `guide` says to use the official close for "yesterday's close". `internal/report` still uses `last_trade_price` for live-mode moves (about 0.1 point off on big days).
+
 ## Sample: Friday 2026-12-04 close
 
 SPY 728.14 (prev 739.18, −1.5%), QQQ 654.56 (prev 672.16, −2.6%), DIA −0.8%, IWM −0.3%, XLK −3.8%, XLV +1.6%. VIX 21.67. SPY daily RSI(14) 44.7. That's a tech-led selloff with rotation into healthcare: the kind of day an educational report should explain.

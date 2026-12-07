@@ -1,0 +1,20 @@
+{{define "content"}}
+<section class="card">
+  <h1>Reports</h1>
+  <p class="muted">Daily recaps, newest first. Recaps are kept for the current and previous week; the numbers behind every day are saved permanently for future trend charts.</p>
+  {{if .Data}}
+  <ul class="report-list">
+    {{range .Data}}
+    <li>
+      <div class="report-list-head">
+        <a href="/reports/{{.Date}}"><b>{{longDate .Date}}</b></a>
+        {{with .SPX}}<span class="muted small">S&amp;P 500</span> <span class="delta {{dir .ChangePct}}"><span class="arrow" aria-hidden="true">{{arrow .ChangePct}}</span> {{pct .ChangePct}}</span>{{end}}
+      </div>
+      <div class="report-list-intro">{{.Intro}}</div>
+      {{with .Concept}}<div class="small muted">Concept of the day: <a href="/concepts#{{slug .}}">{{.}}</a></div>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}<p>No finished reports yet. They appear here after <code>/daily-report</code> runs.</p>{{end}}
+</section>
+{{end}}
