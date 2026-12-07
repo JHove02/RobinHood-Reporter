@@ -60,7 +60,7 @@ func NewHandler(store *Store, mode Mode) (auth.OAuthHandler, error) {
 			if err := store.Save(&creds); err != nil {
 				return nil, err
 			}
-			return newPersistingSource(oc.TokenSource(ctx, tok), store, creds), nil
+			return newPersistingSource(ctx, oc, store, creds), nil
 		},
 	}
 	if mode == Interactive {
@@ -75,8 +75,7 @@ func NewHandler(store *Store, mode Mode) (auth.OAuthHandler, error) {
 	switch {
 	case err == nil:
 		cfg.PreregisteredClient = &oauthex.ClientCredentials{ClientID: creds.ClientID, Issuer: creds.Issuer}
-		ctx := context.Background()
-		cfg.InitialTokenSource = newPersistingSource(creds.OAuthConfig().TokenSource(ctx, creds.Token), store, *creds)
+		cfg.InitialTokenSource = newPersistingSource(context.Background(), creds.OAuthConfig(), store, *creds)
 	case errors.Is(err, ErrNoCredentials):
 		if mode == Unattended {
 			return nil, ErrLoginRequired

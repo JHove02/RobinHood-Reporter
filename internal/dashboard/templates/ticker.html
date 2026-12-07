@@ -1,0 +1,123 @@
+{{define "content"}}
+{{$c := .Concepts}}
+{{with .Data}}
+<header class="ticker-head">
+  <h1>{{.Symbol}} {{if .Name}}<span class="muted">{{.Name}}</span>{{end}}</h1>
+  {{with .Quote}}
+  <div class="ticker-price">
+    <span class="big">{{optMoney .Price}}</span>
+    <span class="delta {{dir .Change}}"><span class="arrow" aria-hidden="true">{{arrow .Change}}</span> {{pct .Change}}</span>
+    <span class="muted small">vs. previous close {{optMoney .Prev}} {{help "change" $c}}</span>
+  </div>
+  {{end}}
+</header>
+
+{{range .Errors}}<div class="banner warn"><span aria-hidden="true">⚠</span> {{.}}</div>{{end}}
+
+<section class="card chart-card">
+  <div class="chart-head">
+    <h2>Price history</h2>
+    <div class="seg-btns" role="group" aria-label="Chart range">
+      <button type="button" class="btn" data-range="1M">1M</button>
+      <button type="button" class="btn" data-range="3M" aria-pressed="true">3M</button>
+      <button type="button" class="btn" data-range="1Y">1Y</button>
+    </div>
+    <button type="button" class="btn ghost" popovertarget="candle-primer">How to read a candle</button>
+  </div>
+  <div class="chart-legend" id="chart-legend" aria-live="polite"></div>
+  <div class="chart" id="chart" data-symbol="{{.Symbol}}"></div>
+  <p class="muted small" id="chart-status"></p>
+  <div popover id="candle-primer" class="help-pop primer">
+    <strong>How to read a candle</strong>
+    <div class="primer-body">
+      <svg viewBox="0 0 160 120" width="160" height="120" aria-hidden="true">
+        <line x1="40" y1="10" x2="40" y2="110" class="wick"/><rect x="28" y="30" width="24" height="55" rx="2" class="body up"/>
+        <line x1="115" y1="10" x2="115" y2="110" class="wick"/><rect x="103" y="30" width="24" height="55" rx="2" class="body down"/>
+        <text x="40" y="8" text-anchor="middle">high</text><text x="40" y="119" text-anchor="middle">low</text>
+        <text x="62" y="34">close</text><text x="62" y="88">open</text>
+        <text x="137" y="34">open</text><text x="137" y="88">close</text>
+      </svg>
+      <ul>
+        <li>Each candle is <b>one trading day</b>.</li>
+        <li>The thick <b>body</b> spans the opening and closing prices. <b>Blue</b> means the stock closed higher than it opened; <b>red</b> means lower.</li>
+        <li>The thin <b>wicks</b> reach the day's highest and lowest prices.</li>
+        <li>The bars underneath show <b>volume</b>: how many shares traded that day.</li>
+        <li>Hover over the chart to see a day's numbers.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="grid2">
+  <section class="card">
+    <h2>Key numbers</h2>
+    {{with .Fund}}{{if .OK}}
+    <dl class="facts">
+      <div><dt>P/E ratio {{help "pe" $c}}</dt><dd>{{opt1 .PE}}</dd></div>
+      <div><dt>P/B ratio {{help "pb" $c}}</dt><dd>{{opt1 .PB}}</dd></div>
+      <div><dt>Market cap {{help "marketcap" $c}}</dt><dd>{{bigMoney .MarketCap}}</dd></div>
+      <div><dt>Dividend yield {{help "dividend" $c}}</dt><dd>{{if .DividendYield.OK}}{{printf "%.2f%%" .DividendYield.V}}{{else}}none{{end}}</dd></div>
+      <div><dt>Avg. daily volume (30 days) {{help "volume" $c}}</dt><dd>{{bigNum .AvgVolume}}</dd></div>
+      <div><dt>Sector</dt><dd>{{.Sector}}{{if .Industry}} · {{.Industry}}{{end}}</dd></div>
+    </dl>
+    {{end}}{{end}}
+    {{if .Range.OK}}
+    <div class="metric">
+      <div class="metric-label">52-week range {{help "range52" $c}}</div>
+      {{template "range52" (dict "low" .Fund.Low52 "high" .Fund.High52 "pos" .Range)}}
+    </div>
+    {{end}}
+    {{with .Fund.Description}}<details class="about"><summary>About the company</summary><p>{{.}}</p></details>{{end}}
+  </section>
+
+  <section class="card">
+    <h2>Momentum</h2>
+    {{if .RSI.OK}}
+    <div class="metric">
+      <div class="metric-label">RSI (14 days): {{opt1 .RSI}} {{help "rsi" $c}}</div>
+      {{template "rsi" .RSI}}
+    </div>
+    {{end}}
+    {{with .MACD}}
+    <div class="metric">
+      <div class="metric-label">MACD {{help "macd" $c}}</div>
+      <p>MACD line {{printf "%.2f" .MACD}}, signal line {{printf "%.2f" .Signal}}.
+      {{if gt .Histogram 0.0}}The MACD line is <b>above</b> its signal line: short-term momentum is improving.
+      {{else}}The MACD line is <b>below</b> its signal line: short-term momentum is weakening.{{end}}</p>
+    </div>
+    {{end}}
+
+    <h2>Analysts</h2>
+    {{with .Ratings}}
+    <div class="metric">
+      <div class="metric-label">{{.Total}} analysts {{help "analysts" $c}}</div>
+      {{template "analysts" (dict "buy" .Buy "hold" .Hold "sell" .Sell)}}
+    </div>
+    <div class="metric">
+      <div class="metric-label">Price targets {{help "target" $c}}</div>
+      <p>Average {{optMoney .Mean}}{{if $.Data.Upside.OK}} ({{optPct $.Data.Upside}} from today){{end}}. Range {{optMoney .Low}} to {{optMoney .High}}.</p>
+    </div>
+    {{else}}<p class="muted">No analyst coverage for this symbol.</p>{{end}}
+  </section>
+</div>
+
+<section class="card">
+  <h2>Earnings history {{help "eps" $c}}</h2>
+  {{if .Earnings}}
+  <table class="mini earnings">
+    <thead><tr><th>Quarter</th><th>Reported</th><th class="r">Estimate</th><th class="r">Actual</th><th>Result</th><th class="r">Surprise</th></tr></thead>
+    <tbody>
+    {{range .Earnings}}
+    <tr>
+      <td>{{.Label}}</td><td>{{.Date}}</td>
+      <td class="r">{{optMoney .Estimate}}</td><td class="r">{{optMoney .Actual}}</td>
+      <td>{{if not .Actual.OK}}<span class="muted">upcoming</span>{{else if .Beat}}<span class="status good"><span aria-hidden="true">✓</span> Beat</span>{{else}}<span class="status bad"><span aria-hidden="true">✗</span> Missed</span>{{end}}</td>
+      <td class="r">{{optPct .SurprisePct}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted">No earnings history available.</p>{{end}}
+</section>
+{{end}}
+{{end}}

@@ -24,6 +24,7 @@ This project must never place, review, cancel, or approve an order, exercise an 
 - Test: `go test ./...`
 - Vet/format: `go vet ./...` and `gofmt -l .`
 - Reporter: `go run ./cmd/reporter <login|check|call|fetch|missing>` (see the doc comment in `cmd/reporter/main.go` for flags and exit codes). Use `call <tool> '<json>'` to inspect a read-only tool's raw response instead of writing a one-off script.
+- Dashboard (prototype): `go run ./cmd/dashboard`, then open http://127.0.0.1:8765. Loopback only; reads saved reports plus live market data through `rhmcp`. Spec: `docs/dashboard-spec.md`.
 - The environment is Windows; `make` and `jq` are not installed.
 
 ## Running the reporter
@@ -37,6 +38,7 @@ This project must never place, review, cancel, or approve an order, exercise an 
 - `cmd/rh-guard`: Claude Code PreToolUse hook that enforces the policy.
 - `internal/rhauth`: the reporter's own Robinhood OAuth login. Credentials live in `%APPDATA%\robinhood-reporter`.
 - `internal/rhmcp`: the guarded MCP client; the only path from Go to Robinhood.
+- `internal/dashboard`: local web dashboard (handlers, in-memory cache, embedded templates and static files; Lightweight Charts vendored under `static/vendor`).
 - `internal/report`: fetches data, computes moves, renders the report skeleton. `testdata/` holds recorded responses for a neutral watchlist; keep the user's tickers out of fixtures.
 - `scripts/`: `notify.ps1` (desktop notification), `check-report.ps1` (report done?), `cleanup-reports.ps1` (retention).
 - `.claude/skills/`: `daily-report`, `start-reporter`, `cleanup-reports`.

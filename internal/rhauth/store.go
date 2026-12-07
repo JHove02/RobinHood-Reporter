@@ -8,12 +8,14 @@
 package rhauth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"golang.org/x/oauth2"
 )
@@ -115,39 +117,101 @@ func (s *Store) Save(c *Credentials) error {
 	return os.Rename(tmp.Name(), s.path())
 }
 
-// persistingSource saves the token whenever the underlying source refreshes
-// it, so the newest refresh token survives process exit.
+// persistingSource hands out access tokens and keeps the credentials file as
+// the single source of truth across processes. Robinhood rotates the refresh
+// token on every refresh, so two processes (reporter and dashboard) must
+// never refresh at once: when the in-memory token is no longer valid, it
+// takes a cross-process lock, re-reads the file (adopting a token another
+// process just refreshed), refreshes only if still needed, and saves.
 type persistingSource struct {
-	base  oauth2.TokenSource
 	store *Store
 	creds Credentials // template; Token is replaced on save
+	// newBase builds a refreshing source from a token (oauth2.Config.TokenSource
+	// in production; replaced in tests).
+	newBase func(*oauth2.Token) oauth2.TokenSource
 
-	mu   sync.Mutex
-	last string
+	mu  sync.Mutex
+	cur *oauth2.Token
 }
 
-func newPersistingSource(base oauth2.TokenSource, store *Store, creds Credentials) *persistingSource {
-	last := ""
-	if creds.Token != nil {
-		last = creds.Token.AccessToken
+func newPersistingSource(ctx context.Context, cfg *oauth2.Config, store *Store, creds Credentials) *persistingSource {
+	return &persistingSource{
+		store:   store,
+		creds:   creds,
+		newBase: func(t *oauth2.Token) oauth2.TokenSource { return cfg.TokenSource(ctx, t) },
+		cur:     creds.Token,
 	}
-	return &persistingSource{base: base, store: store, creds: creds, last: last}
 }
 
 func (p *persistingSource) Token() (*oauth2.Token, error) {
-	tok, err := p.base.Token()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cur.Valid() {
+		return p.cur, nil
+	}
+	unlock, err := p.store.lock()
 	if err != nil {
 		return nil, err
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if tok.AccessToken != p.last {
+	defer unlock()
+
+	// Under the lock the file is authoritative: it may hold a token another
+	// process refreshed, and its refresh token is the only one still valid.
+	start := p.cur
+	if disk, err := p.store.Load(); err == nil {
+		start = disk.Token
+	} else if !errors.Is(err, ErrNoCredentials) {
+		return nil, err
+	}
+	if start == nil {
+		return nil, errors.New("rhauth: no token available")
+	}
+	tok, err := p.newBase(start).Token()
+	if err != nil {
+		return nil, err
+	}
+	if tok.AccessToken != start.AccessToken {
 		c := p.creds
 		c.Token = tok
 		if err := p.store.Save(&c); err != nil {
 			return nil, err
 		}
-		p.last = tok.AccessToken
 	}
+	p.cur = tok
 	return tok, nil
+}
+
+const (
+	lockFile    = "credentials.lock"
+	lockTimeout = 30 * time.Second
+	lockStale   = 2 * time.Minute // a holder that crashed leaves a stale lock
+)
+
+// lock takes the cross-process credentials lock: an exclusively created
+// file. It returns a function that releases it.
+func (s *Store) lock() (func(), error) {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(s.Dir, lockFile)
+	deadline := time.Now().Add(lockTimeout)
+	for {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			fmt.Fprintf(f, "%d\n", os.Getpid())
+			f.Close()
+			return func() { os.Remove(path) }, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("rhauth: take credentials lock: %w", err)
+		}
+		if info, statErr := os.Stat(path); statErr == nil && time.Since(info.ModTime()) > lockStale {
+			os.Remove(path)
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("rhauth: timed out waiting for %s", path)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

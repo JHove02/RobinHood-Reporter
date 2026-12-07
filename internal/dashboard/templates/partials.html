@@ -1,0 +1,40 @@
+{{define "divbars"}}
+<ul class="divbars" role="list">
+  {{$max := .max}}
+  {{range .rows}}
+  <li class="divbar" tabindex="0" data-tip="{{if .Name}}{{.Name}} ({{.Symbol}}){{else}}{{.Symbol}}{{end}}: {{pct .ChangePct}}, closed at {{money .Price}}">
+    <a class="divbar-label" href="/ticker/{{.Symbol}}">{{if .Name}}<span class="divbar-name">{{.Name}}</span> <span class="muted">{{.Symbol}}</span>{{else}}<span class="divbar-name">{{.Symbol}}</span>{{end}}</a>
+    <span class="divbar-track">
+      <span class="divbar-bar {{dir .ChangePct}}" style="width: {{absPct .ChangePct $max}}%"></span>
+      <span class="divbar-val {{dir .ChangePct}}" style="--w: {{absPct .ChangePct $max}}%">{{pct .ChangePct}}</span>
+    </span>
+  </li>
+  {{end}}
+</ul>
+{{end}}
+
+{{define "range52"}}
+<div class="range" role="img" aria-label="52-week low {{optMoney .low}}, high {{optMoney .high}}; today is {{opt1 .pos}}% of the way from low to high">
+  <span class="range-track"><span class="range-dot" style="left: {{.pos.V}}%"></span></span>
+  <span class="range-ends"><span>{{optMoney .low}} low</span><span>high {{optMoney .high}}</span></span>
+</div>
+{{end}}
+
+{{define "rsi"}}
+<div class="gauge" role="img" aria-label="RSI {{opt1 .}} on a 0 to 100 scale; below 30 oversold, above 70 overbought">
+  <span class="gauge-track"><span class="gauge-zone lo"></span><span class="gauge-zone hi"></span><span class="gauge-dot" style="left: {{.V}}%"></span></span>
+  <span class="gauge-ticks"><span>0</span><span style="left:30%">30 oversold</span><span style="left:70%">overbought 70</span><span>100</span></span>
+</div>
+{{end}}
+
+{{define "analysts"}}
+{{$t := add (add .buy .hold) .sell}}
+<div class="split" role="img" aria-label="{{.buy}} buy, {{.hold}} hold, {{.sell}} sell">
+  <span class="split-bar">
+    {{if .buy}}<span class="seg buy" style="width: {{share .buy $t}}%" title="{{.buy}} buy"></span>{{end}}
+    {{if .hold}}<span class="seg hold" style="width: {{share .hold $t}}%" title="{{.hold}} hold"></span>{{end}}
+    {{if .sell}}<span class="seg sell" style="width: {{share .sell $t}}%" title="{{.sell}} sell"></span>{{end}}
+  </span>
+  <span class="split-legend"><span><i class="key buy"></i>{{.buy}} buy</span><span><i class="key hold"></i>{{.hold}} hold</span><span><i class="key sell"></i>{{.sell}} sell</span></span>
+</div>
+{{end}}

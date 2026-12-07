@@ -195,6 +195,9 @@ func TestRenderAndFinished(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, d.Date, "raw", "index_quotes.json")); err != nil {
 		t.Errorf("raw responses not saved: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(dir, HistoryDir, d.Date+".json")); err != nil {
+		t.Errorf("history copy not saved: %v", err)
+	}
 }
 
 func TestMissing(t *testing.T) {

@@ -1,0 +1,151 @@
+{{define "content"}}
+{{$c := .Concepts}}
+<section class="strip card" aria-labelledby="strip-h">
+  <div class="strip-head">
+    <h2 id="strip-h">Right now {{help "change" $c}}</h2>
+    <span class="muted" id="strip-asof"></span>
+    <button type="button" id="strip-refresh" class="btn">Refresh</button>
+  </div>
+  <ul class="strip-list" id="strip-list" aria-live="polite"><li class="muted">Loading live prices…</li></ul>
+</section>
+
+{{with .Data}}
+{{$d := .Report}}
+<article class="report">
+  <header class="report-head">
+    <h1>Market recap: {{longDate .Date}}</h1>
+    {{if eq $d.Mode "historical"}}<p class="muted">Written after the fact from daily closing prices.</p>{{end}}
+    <div class="lede">{{.Intro}}</div>
+  </header>
+
+  <section class="sec">
+    <h2>Big picture</h2>
+    <div class="sec-body">
+      <div class="prose">{{section .Sections "Big picture"}}</div>
+      <div class="viz">
+        <div class="tiles">
+          {{range $d.Indexes}}
+          <div class="tile">
+            <div class="tile-label">{{.Name}} {{if eq .Symbol "VIX"}}{{help "vix" $c}}{{else}}{{help "index" $c}}{{end}}</div>
+            <div class="tile-value">{{num .Price}}</div>
+            <div class="delta {{dir .ChangePct}}"><span class="arrow" aria-hidden="true">{{arrow .ChangePct}}</span> {{pct .ChangePct}}</div>
+          </div>
+          {{end}}
+        </div>
+        <table class="mini">
+          <caption>Index funds {{help "etf" $c}}</caption>
+          <thead><tr><th>Fund</th><th class="r">Price</th><th class="r">Change</th></tr></thead>
+          <tbody>
+          {{range $d.Broad}}<tr><td><a href="/ticker/{{.Symbol}}">{{.Symbol}}</a> <span class="muted">{{.Name}}</span></td><td class="r">{{money .Price}}</td><td class="r"><span class="delta {{dir .ChangePct}}"><span class="arrow" aria-hidden="true">{{arrow .ChangePct}}</span> {{pct .ChangePct}}</span></td></tr>{{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>Sectors</h2>
+    <div class="sec-body">
+      <div class="prose">{{section .Sections "Sectors"}}</div>
+      <div class="viz">
+        <h3 class="viz-title">Sector funds, best to worst {{help "sector" $c}}</h3>
+        {{template "divbars" (dict "rows" $d.Sectors "max" .SectorMax)}}
+        <details class="tableview"><summary>Show as table</summary>
+          <table class="mini"><thead><tr><th>Rank</th><th>Sector</th><th>ETF</th><th class="r">Change</th></tr></thead><tbody>
+          {{range $i, $m := $d.Sectors}}<tr><td>{{inc $i}}</td><td>{{$m.Name}}</td><td><a href="/ticker/{{$m.Symbol}}">{{$m.Symbol}}</a></td><td class="r">{{pct $m.ChangePct}}</td></tr>{{end}}
+          </tbody></table>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>Your tickers</h2>
+    <div class="sec-body">
+      <div class="prose">{{section .Sections "Your tickers"}}</div>
+      <div class="viz ticker-cards">
+        {{range $d.Tickers}}
+        <div class="tcard">
+          <div class="tcard-head">
+            <a class="sym" href="/ticker/{{.Symbol}}">{{.Symbol}}</a>
+            <span class="muted">{{.Name}}</span>
+            <span class="tcard-price">{{money .Price}}</span>
+            <span class="delta {{dir .ChangePct}}"><span class="arrow" aria-hidden="true">{{arrow .ChangePct}}</span> {{pct .ChangePct}}</span>
+          </div>
+          {{if .RangePct.OK}}
+          <div class="metric">
+            <div class="metric-label">52-week range {{help "range52" $c}}</div>
+            {{template "range52" (dict "low" .Low52 "high" .High52 "pos" .RangePct)}}
+          </div>
+          {{end}}
+          {{if .RSI14.OK}}
+          <div class="metric">
+            <div class="metric-label">RSI {{opt1 .RSI14}} {{help "rsi" $c}}</div>
+            {{template "rsi" .RSI14}}
+          </div>
+          {{end}}
+          {{if .HasAnalysts}}
+          <div class="metric">
+            <div class="metric-label">Analysts {{help "analysts" $c}}</div>
+            {{template "analysts" (dict "buy" .Buy "hold" .Hold "sell" .Sell)}}
+            <div class="muted small">Average target {{optMoney .TargetMean}} ({{optPct .UpsidePct}} from today) {{help "target" $c}}</div>
+          </div>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>Biggest movers</h2>
+    <div class="sec-body">
+      <div class="prose">{{section .Sections "Biggest movers"}}</div>
+      <div class="viz">
+        {{if $d.Movers}}
+        <h3 class="viz-title">Today's biggest moves {{help "movers" $c}}</h3>
+        {{template "divbars" (dict "rows" $d.Movers "max" .MoverMax)}}
+        {{else}}<p class="muted">No movers list for catch-up reports.</p>{{end}}
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>Concept of the day</h2>
+    <div class="sec-body single"><div class="prose">{{section .Sections "Concept of the day"}}</div></div>
+  </section>
+
+  <section class="sec">
+    <h2>Tomorrow</h2>
+    <div class="sec-body">
+      <div class="prose">{{section .Sections "Tomorrow"}}</div>
+      <div class="viz">
+        <h3 class="viz-title">Earnings coming up {{help "earnings" $c}}</h3>
+        {{if $d.Earnings}}
+        <table class="mini">
+          <thead><tr><th>Company</th><th>Date</th><th>When</th><th class="r">EPS estimate {{help "eps" $c}}</th></tr></thead>
+          <tbody>
+          {{range $d.Earnings}}<tr{{if .Followed}} class="followed"{{end}}><td><a href="/ticker/{{.Symbol}}">{{.Symbol}}</a>{{if .Followed}} <span class="tag">yours</span>{{end}}</td><td>{{.Date}}</td><td>{{when .Timing}}</td><td class="r">{{optMoney .Estimate}}</td></tr>{{end}}
+          </tbody>
+        </table>
+        {{else}}<p class="muted">No major earnings reports scheduled.</p>{{end}}
+      </div>
+    </div>
+  </section>
+
+  {{with $d.Notes}}
+  <section class="sec notes">
+    <h2>Data notes</h2>
+    <ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+
+  <section class="sec">
+    <h2>What I changed and why</h2>
+    <div class="sec-body single"><div class="prose">{{section .Sections "What I changed and why"}}</div></div>
+  </section>
+</article>
+{{else}}
+<div class="card"><p>No finished report yet. Reports appear here after <code>/daily-report</code> runs.</p></div>
+{{end}}
+{{end}}

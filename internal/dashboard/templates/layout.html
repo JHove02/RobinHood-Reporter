@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Market dashboard</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/vendor/lightweight-charts.standalone.production.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <nav>
+    <a class="brand" href="/">Market dashboard</a>
+    <a href="/" {{if eq .Active "today"}}aria-current="page"{{end}}>Today</a>
+    <a href="/reports" {{if eq .Active "reports"}}aria-current="page"{{end}}>Reports</a>
+    <a href="/concepts" {{if eq .Active "concepts"}}aria-current="page"{{end}}>Concepts</a>
+  </nav>
+  <form class="search" action="/search" method="get" role="search">
+    <input type="search" name="q" placeholder="Search a stock or ETF" aria-label="Search a stock or ETF" autocomplete="off">
+  </form>
+</header>
+<div class="banner login" id="login-banner" {{if not .LoginNeeded}}hidden{{end}}>
+  <strong>Robinhood login needed.</strong> Live data is unavailable until you run
+  <code>go run ./cmd/reporter login</code>, then reload this page.
+</div>
+<main>
+{{template "content" .}}
+</main>
+<footer class="foot">Read-only: this dashboard only reads market data. It never places trades or changes your account. Not investment advice.</footer>
+</body>
+</html>

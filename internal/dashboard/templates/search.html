@@ -1,0 +1,15 @@
+{{define "content"}}
+{{with .Data}}
+<section class="card">
+  <h1>Search</h1>
+  <form action="/search" method="get" class="search big">
+    <input type="search" name="q" value="{{.Query}}" placeholder="Company name or ticker, e.g. Apple or AAPL" aria-label="Search" autofocus>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  {{with .Error}}<div class="banner warn"><span aria-hidden="true">⚠</span> {{.}}</div>{{end}}
+  {{if .Results}}
+  <ul class="results">{{range .Results}}<li><a href="/ticker/{{.Symbol}}"><b>{{.Symbol}}</b> <span class="muted">{{.Name}}</span></a></li>{{end}}</ul>
+  {{else if .Query}}<p class="muted">No matches for “{{.Query}}”.</p>{{end}}
+</section>
+{{end}}
+{{end}}

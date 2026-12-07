@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// HistoryDir holds one data.json copy per session, kept permanently.
+const HistoryDir = "history"
+
 // ReportPath is the Markdown report for date under dir.
 func ReportPath(dir, date string) string { return filepath.Join(dir, date+".md") }
 
@@ -44,6 +47,14 @@ func Write(dir string, d *Data, raw map[string]json.RawMessage, force bool) (str
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(dir, d.Date, "data.json"), data, 0o644); err != nil {
+		return "", err
+	}
+	// Permanent compact copy for dashboard trend charts; cleanup never
+	// deletes history/.
+	if err := os.MkdirAll(filepath.Join(dir, HistoryDir), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, HistoryDir, d.Date+".json"), data, 0o644); err != nil {
 		return "", err
 	}
 	path := ReportPath(dir, d.Date)
