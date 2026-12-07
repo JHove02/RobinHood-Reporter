@@ -27,6 +27,8 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 
    Use only free sources. Write one query per company, using its name plus the full date (e.g. "Apple stock December 4 2026"); combined or undated queries mostly return articles from other days. One targeted follow-up batch is fine for a gap that matters. Small-cap movers often have no coverage; record "reason isn't clear" and move on.
 
+   Same-evening runs: the day's news is often not yet indexed under dated queries, and those queries return undated quote pages (Yahoo Finance, Google Finance, Investing.com) instead. Ignore quote pages: they are snapshots from unknown days. If the first batch finds no market story for the date, start the follow-up batch with one `extended` query that describes the move in words, with no date, e.g. "Wall Street stocks close lower Monday chip stocks Nvidia". That query found the same-day market summaries on 2026-12-07.
+
 5. **Write each section** by replacing its placeholder with prose that follows its guidance and the writing rules below. Leave the `changes` placeholder for step 7.
 
 6. **Record the concept.** Append `{"date": "<DATE>", "concept": "<name>", "summary": "<one line>"}` to `reports/concepts.json`.
