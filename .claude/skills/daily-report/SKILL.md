@@ -29,6 +29,8 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 
    Same-evening runs: the day's news is often not yet indexed under dated queries, and those queries return undated quote pages (Yahoo Finance, Google Finance, Investing.com) instead. Ignore quote pages: they are snapshots from unknown days. So when running on the evening of the session, cover the day's overall market story in the first batch with one `extended` query that describes the move in words, with no date, e.g. "Wall Street closes higher Tuesday tech stocks rebound Fed meeting". The dated market query failed on both 2026-12-07 and 2026-12-08, and the descriptive query found same-day summaries both times. Keep the dated per-company queries for everything else.
 
+   Before searching movers, check each one against the earnings tables in today's and the previous session's `data.json`. A mover that reported after the previous close or before today's open is an earnings reaction, which you can state from the data even when no coverage exists yet. On 2026-12-09 three of the top ten movers (AVAV, CHWY, PLAB) were earnings reactions, and none of their reports had been indexed yet. If the news fills in why, spend searches on that; otherwise give the timing and say the details aren't clear.
+
 5. **Write each section** by replacing its placeholder with prose that follows its guidance and the writing rules below. Leave the `changes` placeholder for step 7.
 
 6. **Record the concept.** Append `{"date": "<DATE>", "concept": "<name>", "summary": "<one line>"}` to `reports/concepts.json`.
