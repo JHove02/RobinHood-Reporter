@@ -105,13 +105,16 @@ type indicatorsResp struct {
 		Results []struct {
 			Symbol     string `json:"symbol"`
 			Indicators []struct {
-				Series []struct {
-					BeginsAt string `json:"begins_at"`
-					Value    Num    `json:"value"`
-				} `json:"series"`
+				Series []seriesPoint `json:"series"`
 			} `json:"indicators"`
 		} `json:"results"`
 	} `json:"data"`
+}
+
+// seriesPoint is one bar of a technical-indicator series.
+type seriesPoint struct {
+	BeginsAt string `json:"begins_at"` // UTC; daily bars begin at 00:00Z on the session date
+	Value    Num    `json:"value"`
 }
 
 type popularListsResp struct {
