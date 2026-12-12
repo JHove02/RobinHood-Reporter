@@ -48,6 +48,7 @@ Findings from probing the `robinhood-trading` MCP server on 2026-12-06 (a Sunday
 
 - **`previous_close` rolls forward between sessions.** Late on the weekend (seen Sunday 2026-12-06 evening), `get_equity_quotes` already reports `previous_close_date` equal to the last session itself, so `adjusted_previous_close` is Friday's own close and "change vs previous close" is meaningless until the next open. Detect it (`previous_close_date` == ET date of `venue_last_trade_time`) and compare the settled `previous_close` with the prior daily bar instead. The dashboard does this (`internal/dashboard/market.go`).
 - **Last trade vs official close.** `last_trade_price` is the last regular-session print; the official settled close can differ by a few cents. The `guide` says to use the official close for "yesterday's close". `internal/report` still uses `last_trade_price` for live-mode moves (about 0.1 point off on big days).
+- **`end_time` includes the bar that begins on it.** Daily bars begin at `00:00Z` on the session date, so `get_equity_technical_indicators` with `output: latest` and `end_time` = date+1 returns the *next* session's value. On 2026-12-10 this put 12-11's RSI in a catch-up report. Use `end_time` = the report date, or filter by `begins_at` (fix on branch `agent/rsi-report-date`).
 
 ## Sample: Friday 2026-12-04 close
 
