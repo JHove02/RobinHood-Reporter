@@ -256,6 +256,17 @@ func (f *Fetcher) moves(ctx context.Context, d *Data, label string, symbols []st
 	return out, nil
 }
 
+// lastOnOrBefore returns the value of the last bar that begins on or before
+// date (YYYY-MM-DD), so a series that runs past the report date is not used.
+func lastOnOrBefore(s []seriesPoint, date string) (Num, bool) {
+	for i := len(s) - 1; i >= 0; i-- {
+		if len(s[i].BeginsAt) >= 10 && s[i].BeginsAt[:10] <= date {
+			return s[i].Value, true
+		}
+	}
+	return Num{}, false
+}
+
 // tickers adds fundamentals, RSI, and analyst views for followed symbols.
 // Each enrichment is best-effort.
 func (f *Fetcher) tickers(ctx context.Context, d *Data, watch []string, moves map[string]Move) {
@@ -298,18 +309,21 @@ func (f *Fetcher) tickers(ctx context.Context, d *Data, watch []string, moves ma
 		var ir indicatorsResp
 		if err := f.call(ctx, fmt.Sprintf("rsi_%d", i), "get_equity_technical_indicators", map[string]any{
 			"symbols": chunk, "type": "rsi", "interval": "day", "output": "latest",
-			"start_time": addDays(d.Date, -150), "end_time": addDays(d.Date, 1),
+			// end_time includes the bar that begins on it, so date+1 would
+			// return the next session's RSI in catch-up reports.
+			"start_time": addDays(d.Date, -150), "end_time": d.Date,
 		}, &ir); err != nil {
 			d.Notes = append(d.Notes, "RSI unavailable: "+err.Error())
 			break
 		}
 		for _, r := range ir.Data.Results {
 			t := byS[r.Symbol]
-			if t == nil || len(r.Indicators) == 0 || len(r.Indicators[0].Series) == 0 {
+			if t == nil || len(r.Indicators) == 0 {
 				continue
 			}
-			s := r.Indicators[0].Series
-			t.RSI14 = s[len(s)-1].Value
+			if v, ok := lastOnOrBefore(r.Indicators[0].Series, d.Date); ok {
+				t.RSI14 = v
+			}
 		}
 	}
 

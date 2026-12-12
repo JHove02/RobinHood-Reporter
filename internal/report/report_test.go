@@ -16,12 +16,16 @@ import (
 // fakeCaller replays responses recorded from the live server on 2026-12-06
 // (Sunday; latest session Friday 2026-12-04) with watchlist AAPL, MSFT.
 type fakeCaller struct {
-	dir   string
-	calls []string
+	dir     string
+	calls   []string
+	rsiArgs map[string]any
 }
 
 func (f *fakeCaller) Call(_ context.Context, tool string, args map[string]any) (json.RawMessage, error) {
 	f.calls = append(f.calls, tool)
+	if tool == "get_equity_technical_indicators" {
+		f.rsiArgs = args
+	}
 	name := ""
 	syms, _ := args["symbols"].([]string)
 	switch tool {
@@ -150,6 +154,25 @@ func TestFetchHistorical(t *testing.T) {
 	}
 	if slices.Contains(fc.calls, "get_index_quotes") {
 		t.Errorf("historical report must not use live index quotes")
+	}
+	// end_time includes the bar that begins on it, so it must be the report
+	// date itself; date+1 returned the next session's RSI (seen 2026-12-10).
+	if got := fc.rsiArgs["end_time"]; got != "2026-12-03" {
+		t.Errorf("RSI end_time = %v, want the report date 2026-12-03", got)
+	}
+}
+
+func TestLastOnOrBefore(t *testing.T) {
+	s := []seriesPoint{
+		{"2026-12-09T00:00:00Z", Num{V: 40, OK: true}},
+		{"2026-12-10T00:00:00Z", Num{V: 31, OK: true}},
+		{"2026-12-11T00:00:00Z", Num{V: 33, OK: true}},
+	}
+	if v, ok := lastOnOrBefore(s, "2026-12-10"); !ok || v.V != 31 {
+		t.Errorf("got %v %v, want 31", v, ok)
+	}
+	if _, ok := lastOnOrBefore(s, "2026-12-08"); ok {
+		t.Errorf("want no value before the first bar")
 	}
 }
 
