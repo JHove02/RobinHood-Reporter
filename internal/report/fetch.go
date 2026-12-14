@@ -256,15 +256,25 @@ func (f *Fetcher) moves(ctx context.Context, d *Data, label string, symbols []st
 	return out, nil
 }
 
-// lastOnOrBefore returns the value of the last bar that begins on or before
-// date (YYYY-MM-DD), so a series that runs past the report date is not used.
-func lastOnOrBefore(s []seriesPoint, date string) (Num, bool) {
+// lastOnOrBefore returns the last bar that begins on or before date
+// (YYYY-MM-DD). Its own date can be earlier when date's bar isn't out yet.
+func lastOnOrBefore(s []seriesPoint, date string) (seriesPoint, bool) {
 	for i := len(s) - 1; i >= 0; i-- {
 		if len(s[i].BeginsAt) >= 10 && s[i].BeginsAt[:10] <= date {
-			return s[i].Value, true
+			return s[i], true
 		}
 	}
-	return Num{}, false
+	return seriesPoint{}, false
+}
+
+// staleRSINote says which tickers show an earlier session's RSI, or returns
+// "" if none do. Robinhood can publish the day's bar hours after the close.
+func staleRSINote(stale []string, date string) string {
+	if len(stale) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("RSI for %s was not published yet when this report was generated, so the table shows an earlier session's value: %s.",
+		date, strings.Join(stale, ", "))
 }
 
 // tickers adds fundamentals, RSI, and analyst views for followed symbols.
@@ -305,6 +315,7 @@ func (f *Fetcher) tickers(ctx context.Context, d *Data, watch []string, moves ma
 		}
 	}
 
+	var stale []string
 	for i, chunk := range chunks(watch, 10) {
 		var ir indicatorsResp
 		if err := f.call(ctx, fmt.Sprintf("rsi_%d", i), "get_equity_technical_indicators", map[string]any{
@@ -321,10 +332,16 @@ func (f *Fetcher) tickers(ctx context.Context, d *Data, watch []string, moves ma
 			if t == nil || len(r.Indicators) == 0 {
 				continue
 			}
-			if v, ok := lastOnOrBefore(r.Indicators[0].Series, d.Date); ok {
-				t.RSI14 = v
+			if p, ok := lastOnOrBefore(r.Indicators[0].Series, d.Date); ok {
+				t.RSI14 = p.Value
+				if bar := p.BeginsAt[:10]; bar < d.Date && p.Value.OK {
+					stale = append(stale, r.Symbol+" ("+bar+")")
+				}
 			}
 		}
+	}
+	if n := staleRSINote(stale, d.Date); n != "" {
+		d.Notes = append(d.Notes, n)
 	}
 
 	var rr ratingsResp

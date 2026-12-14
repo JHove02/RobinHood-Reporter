@@ -168,11 +168,44 @@ func TestLastOnOrBefore(t *testing.T) {
 		{"2026-12-10T00:00:00Z", Num{V: 31, OK: true}},
 		{"2026-12-11T00:00:00Z", Num{V: 33, OK: true}},
 	}
-	if v, ok := lastOnOrBefore(s, "2026-12-10"); !ok || v.V != 31 {
+	if v, ok := lastOnOrBefore(s, "2026-12-10"); !ok || v.Value.V != 31 || v.BeginsAt[:10] != "2026-12-10" {
 		t.Errorf("got %v %v, want 31", v, ok)
 	}
 	if _, ok := lastOnOrBefore(s, "2026-12-08"); ok {
 		t.Errorf("want no value before the first bar")
+	}
+}
+
+// staleRSICaller serves RSI bars from the session before the report date, as
+// the live server did on the evening of 2026-12-14.
+type staleRSICaller struct{ *fakeCaller }
+
+func (c staleRSICaller) Call(ctx context.Context, tool string, args map[string]any) (json.RawMessage, error) {
+	b, err := c.fakeCaller.Call(ctx, tool, args)
+	if tool == "get_equity_technical_indicators" {
+		b = json.RawMessage(strings.ReplaceAll(string(b), "2026-12-04T", "2026-12-03T"))
+	}
+	return b, err
+}
+
+func TestFetchNotesStaleRSI(t *testing.T) {
+	isRSI := func(n string) bool { return strings.HasPrefix(n, "RSI for ") }
+	f, fc := newTestFetcher("testdata/live")
+	d, err := f.Fetch(context.Background(), "", []string{"AAPL", "MSFT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(d.Notes, isRSI) {
+		t.Errorf("same-day RSI should not be noted: %q", d.Notes)
+	}
+	f = NewFetcher(staleRSICaller{fc})
+	f.Now = func() time.Time { return time.Date(2026, 12, 6, 18, 0, 0, 0, Eastern) }
+	if d, err = f.Fetch(context.Background(), "", []string{"AAPL", "MSFT"}); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(d.Notes, isRSI)
+	if i < 0 || !strings.Contains(d.Notes[i], "AAPL (2026-12-03)") || !strings.Contains(d.Notes[i], "MSFT (2026-12-03)") {
+		t.Errorf("stale RSI not noted per ticker: %q", d.Notes)
 	}
 }
 
