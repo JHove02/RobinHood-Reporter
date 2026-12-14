@@ -79,7 +79,7 @@ func Render(d *Data) string {
 	}
 
 	w("## Concept of the day\n\n")
-	w("%s concept | Teach ONE concept drawn from today's data that is not yet in reports/concepts.json. 1-3 short paragraphs with a concrete example from today's numbers. Then add it to reports/concepts.json. -->\n\n", WriteMarker)
+	w("%s concept | Teach ONE new idea useful to a new trader, following the skill's concept-of-the-day rule; it need not relate to today's data. 1-3 short paragraphs with a worked example. Then add it to reports/concepts.json. -->\n\n", WriteMarker)
 
 	w("## Tomorrow\n\n")
 	if len(d.Earnings) > 0 {
