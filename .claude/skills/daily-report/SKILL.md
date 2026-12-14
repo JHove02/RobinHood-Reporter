@@ -23,7 +23,8 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
    - the top and bottom sectors;
    - followed tickers that moved 2% or more;
    - the 3–5 most interesting movers;
-   - the followed tickers' upcoming earnings.
+   - the followed tickers' upcoming earnings;
+   - the concept of the day: choose it first (see the writing rules), then search for a clear explainer of it. This query needs no date.
 
    Use only free sources. Write one query per company, using its name plus the full date (e.g. "Apple stock December 4 2026"); combined or undated queries mostly return articles from other days. One targeted follow-up batch is fine for a gap that matters. Small-cap movers often have no coverage; record "reason isn't clear" and move on.
 
@@ -63,4 +64,12 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 - **Length:** 800–1,200 words of prose in total.
 - **Data notes:** when the `Data notes` block lists a gap, mention it in the affected section.
 - **Catch-up reports** (`mode: historical` in `data.json`): write in the past tense and open with one line saying this recap was written after the fact.
-- **Concept of the day:** pick one concept not yet in `concepts.json` that today's numbers illustrate, and explain it using today's example.
+- **Concept of the day:** teach one idea the reader has not met in any earlier report. Choose it for how useful it is to a new trader; it does not need to relate to the day's data or news. This rule wins where the placeholder's guidance differs.
+  - Prioritize trading jargon (e.g. short selling, bid-ask spread, float), trade-specific ideas (e.g. limit vs. market orders, stop-losses, position sizing), and strategies (e.g. dollar-cost averaging, covered calls, momentum trading).
+  - Look it up and link the explainer you relied on. Give a worked example: today's numbers if they fit naturally, otherwise simple round numbers introduced as made up ("say a stock costs $100"), which the Numbers rule allows here.
+  - For a strategy, explain how it works, why people use it, and how it can lose money. Teach it without recommending it or applying it to the followed tickers.
+
+  It is new only if it passes all three checks:
+  - it is not in `concepts.json`, under any name or as a closer look at an entry there;
+  - it is not a term the reports already explain in passing: index, ETF, VIX, sectors, defensive sectors and sector rotation, 52-week range, RSI and oversold/overbought, analyst ratings and price targets, earnings reports, EPS and estimates, guidance, after-hours trading, diversification, internal controls, producer prices;
+  - searching `reports/*.md` for it finds no earlier explanation. If it finds one, add the term to the list above (old reports get deleted, the list stays) and pick again.

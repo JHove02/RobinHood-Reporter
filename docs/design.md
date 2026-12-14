@@ -29,7 +29,7 @@ A daily, educational recap of the US market after the close, for an owner who is
 3. Sectors: the 11 SPDR sector ETFs ranked
 4. Your tickers: daily move, 52-week position, RSI, analyst target (prices only, no holdings)
 5. Biggest movers: Robinhood "Daily movers" list, with sourced news
-6. Concept of the day: one concept drawn from today's data, never repeated (tracked in `reports/concepts.json`)
+6. Concept of the day: one new idea useful to a new trader, prioritizing jargon, trade-specific ideas, and strategies. It need not relate to the day's data, and is never repeated (tracked in `reports/concepts.json`)
 7. Tomorrow: earnings from large caps and from followed tickers
 8. What I changed and why
 
