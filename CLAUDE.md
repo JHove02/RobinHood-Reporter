@@ -16,7 +16,9 @@ This project must never place, review, cancel, or approve an order, exercise an 
 ## Working style
 
 - Create scripts for repetitive tasks to save tokens. If a step is done more than once (fetching, formatting, checks, setup), turn it into a script or a Go command instead of re-deriving it each run.
-- Self-improve: when a mistake happens or a process can be better, capture the fix as a script, a skill (`.claude/skills/`), or a note in this file, whichever fits. Skill and doc changes may be made directly and must be listed in that day's report under "What I changed and why". Go code changes go on a branch for the user to review. Guardrail files are never touched.
+- Self-improve: when a mistake happens or a process can be better, capture the fix as a script, a skill (`.claude/skills/`), or a note in this file, whichever fits. Guardrail files are never touched.
+- Automated runs (anything working without the user, such as the agent running `/daily-report`) must put every repo change, including skills and docs, on an `agent/<topic>` branch and open a pull request. They never commit to `main` or merge a PR; the user reviews and merges. The reporter also lists its changes in that day's report under "What I changed and why".
+- When the user is working with you directly, make changes on the current branch; no separate branch or PR unless they ask.
 - Keep dependencies minimal; prefer the standard library.
 
 ## Commands

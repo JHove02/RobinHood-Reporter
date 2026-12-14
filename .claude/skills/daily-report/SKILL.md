@@ -44,7 +44,14 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
    - a repeated manual step becomes a script in `scripts/` or a `reporter` subcommand;
    - a better process becomes an edit to this skill or to CLAUDE.md.
 
-   Commit skill, script, and doc edits locally on `main`, naming the files explicitly (`reports/` and `config/` stay out of git) and without pushing. Go code changes go on a new `agent/<topic>` branch with `go test ./...` passing, then switch back to `main`. Finally, replace the `changes` placeholder with one line per change and why, or "No changes today."
+   Every repo change from this run, including skills and docs, goes through a pull request. Never commit to `main` or merge a PR:
+   - Run `gh pr list` first, and skip any lesson an open PR already covers.
+   - Create `agent/<topic>` from `main` before editing. Commit with the files named explicitly (`reports/` and `config/` stay out of git) and `go test ./...` passing.
+   - Push the branch and open the PR with `gh pr create --base main`, saying what changed and why. Keep followed tickers and account details out of the branch and the PR.
+   - Switch back to `main`.
+   - If the push or PR fails (e.g. `gh` is not logged in), leave the commit on its local branch and say in the report that the PR still needs opening.
+
+   Finally, replace the `changes` placeholder with one line per change and why, with the PR link, or "No changes today."
 
 8. **Verify, then notify.** The report is done when `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-report.ps1 -Date <DATE>` exits 0 (no placeholders left; it also warns when the prose is outside 800–1,200 words). Then run:
    `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/notify.ps1 -Title "Market recap ready" -Message "reports/<DATE>.md"`
@@ -72,4 +79,4 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
   It is new only if it passes all three checks:
   - it is not in `concepts.json`, under any name or as a closer look at an entry there;
   - it is not a term the reports already explain in passing: index, ETF, VIX, sectors, defensive sectors and sector rotation, 52-week range, RSI and oversold/overbought, analyst ratings and price targets, earnings reports, EPS and estimates, guidance, after-hours trading, diversification, internal controls, producer prices;
-  - searching `reports/*.md` for it finds no earlier explanation. If it finds one, add the term to the list above (old reports get deleted, the list stays) and pick again.
+  - searching `reports/*.md` for it finds no earlier explanation. If it finds one, pick again, and add the term to the list above in step 7 (old reports get deleted, the list stays).

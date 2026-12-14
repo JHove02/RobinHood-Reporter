@@ -46,8 +46,8 @@ Jargon gets a one-line explanation the first time it appears in a report.
 ## Self-improvement
 
 - Repetitive steps become scripts or Go commands, to save tokens.
-- Lessons go into skills (`.claude/skills/`) or CLAUDE.md, listed in that day's report, committed locally to `main`, never pushed automatically.
-- Go code changes go on `agent/<topic>` branches for the user to review.
+- Lessons go into skills (`.claude/skills/`), scripts, CLAUDE.md, or Go code, and are listed in that day's report.
+- Automated runs put every repo change on an `agent/<topic>` branch and open a pull request for the user to review and merge. They never commit to `main`.
 - Guardrail files are never edited by agents.
 
 ## Build order

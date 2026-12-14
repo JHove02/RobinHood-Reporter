@@ -15,6 +15,8 @@ Run this whenever the always-open Claude Code session is (re)started. Run comman
    - Exit 3: the Robinhood login expired. Ask the user to type `! go run ./cmd/reporter login` and finish the login in the browser, then run the check again.
    - Any other failure: show the error to the user and stop.
 
+   Then run `gh auth status`. If it fails, ask the user to type `! gh auth login`, because the reporter needs it to open pull requests for its changes. Reports still work without it, so continue either way.
+
 2. **Schedule.** Load the cron tools with ToolSearch `select:CronCreate,CronList`, then run CronList.
    - A job whose prompt is `/daily-report` already exists: keep it.
    - Otherwise, CronCreate with cron `35 15 * * 1-5` (3:35pm Central on weekdays, 35 minutes after the close), prompt `/daily-report`, recurring `true`.
