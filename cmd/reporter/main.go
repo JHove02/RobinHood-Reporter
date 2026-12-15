@@ -7,6 +7,9 @@
 //	        to confirm unattended runs can refresh access.
 //	call    call <tool> ['<json args>'] — make one guarded read-only call and
 //	        print the raw JSON. For debugging and exploring response shapes.
+//	schema  schema <tool> — print a tool's description and input schema from
+//	        the server's tool list. Never calls the tool, so it works for
+//	        denied tools too (e.g. to learn an order tool's parameters).
 //	fetch   [-date YYYY-MM-DD] [-force] [-out DIR] [-watchlist FILE] — gather
 //	        data and write the report skeleton for a session (default: latest).
 //	        Prints the report path.
@@ -19,6 +22,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -52,6 +56,8 @@ func main() {
 		err = smokeTest(rhauth.Unattended)
 	case "call":
 		err = rawCall(os.Args[2:])
+	case "schema":
+		err = schema(os.Args[2:])
 	case "fetch":
 		err = fetch(os.Args[2:])
 	case "missing":
@@ -75,7 +81,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: reporter <login | check | call <tool> ['<json>'] | fetch [-date D] [-force] [-out DIR] [-watchlist FILE] | missing [-max N]>")
+	fmt.Fprintln(os.Stderr, "usage: reporter <login | check | call <tool> ['<json>'] | schema <tool> | fetch [-date D] [-force] [-out DIR] [-watchlist FILE] | missing [-max N]>")
 }
 
 func fetch(args []string) error {
@@ -170,6 +176,30 @@ func rawCall(args []string) error {
 	}
 	_, err = os.Stdout.Write(append(raw, '\n'))
 	return err
+}
+
+// schema prints a tool's description and input schema without calling it.
+func schema(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: reporter schema <tool>")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	c, err := connect(ctx, rhauth.Unattended)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	desc, raw, err := c.ToolSchema(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, raw, "", "  "); err != nil {
+		return err
+	}
+	fmt.Printf("%s\n\n%s\n", desc, pretty.String())
+	return nil
 }
 
 func smokeTest(mode rhauth.Mode) error {

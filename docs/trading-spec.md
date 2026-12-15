@@ -99,7 +99,7 @@ The ceilings live in `internal/trade/limits.go`, which agents may not edit (adde
 
 - Needs the guardrail changes below (made by the user), and $100 deposited in the MCP account.
 - Before every order, the trader reads `get_trade_approval_setting` and refuses to place anything if approvals are off.
-- With approvals on, each order becomes a proposal the user places manually in the app, and the trader sends a desktop notification for each batch. A proposal not placed before the next run is withdrawn by that run's sync before Claude decides again from fresh prices. Run 3's proposals are withdrawn at 2:45pm CT. Withdrawn proposals are logged as expired, not as errors, so a stale order can never be placed late. The user confirmed on 2026-12-14 that the agent can withdraw a pending proposal. Three runs mean up to three approval rounds a day in this phase.
+- With approvals on, each order becomes a proposal the user places manually in the app, and the trader sends a desktop notification for each batch. A proposal not placed before the next run is withdrawn (`decline_trade_approval`) by that run's sync before Claude decides again from fresh prices. Run 3's proposals are withdrawn at 2:45pm CT. Withdrawn proposals are logged as expired, not as errors, so a stale order can never be placed late. Three runs mean up to three approval rounds a day in this phase.
 - **Reconciliation.** After the close, the ledger is checked against the MCP account's orders and positions. Any mismatch stops trading until the user looks.
 - **Exit criteria:** at least 10 real orders approved and reconciled, no mismatches, and the user says go.
 
@@ -112,7 +112,7 @@ The ceilings live in `internal/trade/limits.go`, which agents may not edit (adde
 
 Agents cannot make these changes: the files are edit-denied on purpose. The user makes them in one change, so `internal/guard/settings_test.go` stays green.
 
-- **A new `Trade` tier in `guard.go`** listing exactly: `place_equity_order`, `cancel_equity_order`, `get_equity_orders`, `get_equity_positions`, `get_trade_approval_setting`, `get_trade_approvals`, plus whichever tool withdraws a pending proposal (`decline_trade_approval` or `cancel_equity_order`; confirm with `reporter schema`). `review_equity_order` is optional, as a pre-check. Options, crypto and advanced orders stay denied.
+- **A new `Trade` tier in `guard.go`** listing exactly: `review_equity_order`, `place_equity_order`, `decline_trade_approval`, `cancel_equity_order`, `get_equity_orders`, `get_equity_positions`, `get_trade_approval_setting`, `get_trade_approvals`. Options, crypto and advanced orders stay denied.
 - **`guard.Check` is unchanged** and still rejects the Trade tier. A new `guard.CheckTrade(tool)` passes it, and only `internal/trade` calls it. A test enforces that no other package does.
 - **The `rh-guard` hook and `permissions.deny` keep blocking every order tool for Claude Code itself.** Claude can only trade by writing a proposal for `cmd/trader` to validate.
 - **New entries in `permissions.deny`:** `Edit(internal/trade/limits.go)`, `Edit(config/trading.local.json)`, `Edit(trading/ledger.json)`.
@@ -139,7 +139,20 @@ Agents cannot make these changes: the files are edit-denied on purpose. The user
 - **Cash account settlement.** In a cash account, selling and rebuying before the sale settles can cause good-faith violations. The ledger tracks settled cash and buys only with it.
 - **The $100 can go to zero.** Treat it as tuition.
 
+## Order parameters (from the server's tool schemas, 2026-12-14)
+
+These were read with `go run ./cmd/reporter schema <tool>`, which lists tool definitions and never calls a tool. Re-check them before Phase 2, since the server can change.
+
+- **Buy (Phase 2):** `place_equity_order` with `symbol`, `side: "buy"`, `type: "market"`, `dollar_amount: "20.00"` (a decimal string), `time_in_force: "gfd"`, `market_hours: "regular_hours"`, and a `ref_id`. Dollar-based orders must be market and gfd, and are regular hours only. The server computes shares from the last trade price.
+- **Sell:** the same fields, but `side: "sell"` and `quantity` (up to 6 decimals) instead of `dollar_amount`. Fractional quantities are allowed only on market, gfd, regular-hours orders. The quantity can't exceed the position's `shares_available_for_sells`. Lots are sold FIFO by default.
+- **Idempotency:** `ref_id` is unique per logical order and re-sent on retries, so a retry can never place twice. The trader uses `DATE-run-N-order-I`.
+- **Pre-check:** `review_equity_order` takes the same fields (no `ref_id`). It returns the quote, `order_checks` alerts (buying power, PDT, halts) and `customer_approval_required`. The trader always reviews first and drops an order whose `order_checks` is non-empty. So `review_equity_order` is required, not optional.
+- **With approvals on,** `place_equity_order` doesn't execute: it creates a pending approval for the user. `get_trade_approvals` lists pending approvals, or, given `approval_ids`, returns their state (pending, approved, declined, expired, auto-approved). Pending approvals also expire on their own.
+- **Withdraw:** `decline_trade_approval` with `account_number` and `approval_id` clears a pending approval so it won't execute. `cancel_equity_order` with `order_id` cancels an order that is already open (approved but unfilled).
+- **Account number:** the approval, decline and tradability tools need the alphanumeric `account_number` from `get_accounts`, not the numeric `rhs_account_number`. The user puts it in `config/trading.local.json`. It stays out of the repo.
+- **Fractional eligibility:** `get_equity_tradability` (already on the allow list) checks up to 20 symbols per call for one account. Phase 1 uses it to filter the universe.
+- **Server descriptions say to "confirm with the user"** before cancelling or declining. Those words are for chat agents; here the user's approval is this spec plus the in-app setting, and the trader only cancels or declines its own orders.
+
 ## Open questions
 
-1. **Exact order parameters.** The field names for dollar vs share orders, and the time-in-force values, of `place_equity_order` stay hidden while it is denied. Before Phase 2, add a read-only `reporter schema <tool>` that prints a tool's input schema from the server's tool list without calling the tool. Robinhood's docs confirm dollar-based market orders exist.
-2. **Extended hours.** Out of scope: regular session only, per the limits.
+1. **Extended hours.** Out of scope: regular session only, per the limits.

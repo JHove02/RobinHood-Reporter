@@ -25,7 +25,7 @@ This project must never place, review, cancel, or approve an order, exercise an 
 
 - Test: `go test ./...`
 - Vet/format: `go vet ./...` and `gofmt -l .`
-- Reporter: `go run ./cmd/reporter <login|check|call|fetch|missing>` (see the doc comment in `cmd/reporter/main.go` for flags and exit codes). Use `call <tool> '<json>'` to inspect a read-only tool's raw response instead of writing a one-off script.
+- Reporter: `go run ./cmd/reporter <login|check|call|schema|fetch|missing>` (see the doc comment in `cmd/reporter/main.go` for flags and exit codes). Use `call <tool> '<json>'` to inspect a read-only tool's raw response instead of writing a one-off script. Use `schema <tool>` to read any tool's parameters, denied ones included: it lists definitions and never calls the tool.
 - Dashboard: `go run ./cmd/dashboard`, then open http://127.0.0.1:8765. Loopback only; reads saved reports plus live market data through `rhmcp`. Spec: `docs/dashboard-spec.md`.
 - The environment is Windows; `make` and `jq` are not installed.
 
