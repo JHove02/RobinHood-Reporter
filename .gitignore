@@ -22,3 +22,6 @@ Thumbs.db
 # Private: followed tickers and generated reports
 /config/*.local.json
 /reports/
+
+# Verification runs and evidence (verify-rh-reporter skill)
+/.verify/

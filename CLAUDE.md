@@ -43,6 +43,6 @@ This project must never place, review, cancel, or approve an order, exercise an 
 - `internal/dashboard`: local web dashboard (handlers, in-memory cache, embedded templates and static files; Lightweight Charts vendored under `static/vendor`).
 - `internal/report`: fetches data, computes moves, renders the report skeleton. `testdata/` holds recorded responses for a neutral watchlist; keep the user's tickers out of fixtures.
 - `scripts/`: `notify.ps1` (desktop notification), `check-report.ps1` (report done?), `cleanup-reports.ps1` (retention).
-- `.claude/skills/`: `daily-report`, `start-reporter`, `cleanup-reports`.
+- `.claude/skills/`: `daily-report`, `start-reporter`, `cleanup-reports`, `verify-rh-reporter` (drives the dashboard in headless Edge, the reporter CLI and the guard hook to prove a change works; evidence goes to `.verify/`, gitignored).
 - `reports/` (gitignored): `DATE.md`, `DATE/data.json`, `DATE/raw/`, `concepts.json`. Only the current and previous week's reports are kept (weeks start Monday); `concepts.json` is kept forever. `config/watchlist.local.json` (gitignored): followed tickers.
 - `docs/mcp-research.md`: what the Robinhood MCP offers, data quirks, and auth findings. Read it before changing data fetching.
