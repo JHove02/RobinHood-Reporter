@@ -1,0 +1,145 @@
+# Automated trading spec (draft)
+
+Draft started with the user on 2026-12-14. Nothing here is built, and nothing is unblocked. The read-only rule in `CLAUDE.md` and `internal/guard` stays in force until the user personally changes the guard files for Phase 2 (see "Guardrail changes").
+
+## Decisions
+
+- **Goal: learn by doing, small stakes.** Every trade must be explainable, and the daily report teaches from it. Profit is secondary.
+- **Decider: Claude, within hard limits.** Claude picks trades and decides exits fresh each day. Go code enforces the limits, and Claude cannot change them.
+- **Budget:** $100 at risk in the first live phase, at most $25 per order. The loss stop is 20% ($20).
+- **Universe:** any of the S&P 100 (the 100 largest US companies in the S&P 500). The user has no preferred names.
+- **Account:** a dedicated Robinhood MCP account that holds only the bot's money. It is a **cash account** (user, 2026-12-14): no margin, and the ledger buys only with settled cash.
+- **Decision times:** three runs per trading day: 9:15am, 11:45am and 2:15pm CT. These are inside the regular session (8:30am–3:00pm CT) and clear of its first and last 15 minutes. The user changed this from one run on 2026-12-14.
+- **Rollout:** paper, then approve each order, then autonomous (three phases, each with exit criteria).
+
+## What Robinhood's docs say (checked 2026-12-14)
+
+From Robinhood's support articles on external agents:
+
+- **Dedicated account.** An external (MCP) agent trades only in a dedicated "Robinhood MCP account". It is a self-directed individual investing account that counts toward the limit of 10 such accounts. The agent can only trade with money deposited into it. It has read access to all the user's accounts but can place trades only in that one.
+- **Trade approvals.** These are off by default for MCP accounts; the user turned them on for this account on 2026-12-06 (see `mcp-research.md`). With approvals on, the agent's orders become proposals that the user must review and place manually in the app. The agent cannot approve them, and only the user can toggle the setting (Agent settings, Safety Controls).
+- **Order types agents can place for stocks:** market (by shares), market (by dollars), limit, stop limit, stop market. Dollar-based (fractional) orders are market orders only.
+- **Account type.** Agentic accounts are cash or "limited margin", and margin borrowing isn't available in them. Agents place long orders only: no short selling.
+- **Not covered by the docs:** fractional minimums (third-party guides say $1, regular hours only), extended hours for agents, and pattern-day-trader treatment. The no-same-day-round-trip limit below sidesteps the PDT question.
+
+Sources: Robinhood support articles "Onboarding an external agent", "Trading with your agent", "Setting up an agent", "Robinhood Agents overview", and "Order types" (robinhood.com/us/en/support/articles/...).
+
+## How a trading day works
+
+Three decision runs (1 = 9:15am, 2 = 11:45am, 3 = 2:15pm CT), then one settle and the report:
+
+1. **Sync (start of each run).** `go run ./cmd/trader sync` records fills and approvals from earlier runs and, in Phase 2, withdraws any proposal still waiting for approval. Claude then decides from the real current state.
+2. **Decide.** Claude reads current quotes, intraday moves, technicals, news, the bot's ledger, and that day's earlier proposals and results. It writes `trading/proposals/DATE/run-N.json`: new buys, plus a keep-or-sell decision for every open position. "No trade this run" is valid.
+3. **Validate and act.** `go run ./cmd/trader run -date DATE -run N` checks every order against the limits. It places the ones that pass (paper or real, depending on the phase) and rejects the rest with a reason. It never resizes or "fixes" an order.
+4. **Settle (after the close, once).** The trader reconciles the whole day: fills, approvals, and expired proposals. It updates the ledger and writes `trading/log/DATE.jsonl`.
+5. **Explain (3:35pm CT report).** The daily report gains a "Trades" section: each run's decisions or skips and why, the concepts behind them, and the bot's P&L next to what the same dollars would have done in SPY.
+
+**Half days.** When the market closes early (noon CT, e.g. the day after Thanksgiving or Christmas Eve), only run 1 happens, and its proposals are withdrawn at 11:45am CT. The trader reads each session's real hours and never assumes a 3:00pm close.
+
+**Missed runs are skipped, never caught up.** A decision is only valid for the market it was made in. A run that starts more than 20 minutes after its scheduled time (computer asleep, login needed) is logged as missed and does nothing; the next run goes ahead normally. This is the opposite of the reports, which do catch up.
+
+Claude never calls a Robinhood order tool directly. Only `cmd/trader` can place orders, and only through `internal/trade`, which enforces the limits.
+
+### Proposal format
+
+```json
+{
+  "date": "2026-12-15",
+  "run": 2,
+  "orders": [
+    {
+      "symbol": "MSFT",
+      "side": "buy",
+      "dollars": 20.00,
+      "thesis": "Why this trade, in plain words",
+      "concept": "The idea it teaches (e.g. buying after a pullback)"
+    }
+  ],
+  "holds": [
+    { "symbol": "JPM", "decision": "keep", "reason": "Thesis unchanged; up 1.2% since entry" }
+  ],
+  "no_trade_reason": "Only when orders is empty"
+}
+```
+
+The trader rejects a proposal that leaves any open position without a `holds` entry or a sell order. That forces Claude to review every position at every run, since there are no automatic exits.
+
+## Hard limits (enforced in Go, Phase 1 onward)
+
+The ceilings live in `internal/trade/limits.go`, which agents may not edit (added to `permissions.deny` alongside `guard.go`). `config/trading.local.json` (gitignored, also edit-denied) can set lower values, never higher ones.
+
+| Limit | Default |
+| --- | --- |
+| Total deployed (cost basis of bot positions plus open buys) | $100 |
+| Per order | $25. Minimum $1. |
+| Buys per day | 3 across all runs (not per run). Sells of existing bot positions don't count. |
+| Buys per symbol per day | 1. A later run can't add to a symbol bought earlier that day. |
+| Open orders per symbol | 1 |
+| Universe | S&P 100 constituents in `config/universe.json`. The symbol must also be fractionally tradable (`get_equity_tradability`). |
+| Instruments | Long stocks only. No options, crypto, margin, or short selling. |
+| Order type | Dollar-based market orders: fractional shares are needed, since many S&P 100 stocks cost more than $25 a share. Sells are share-based market orders for the bot's exact fractional quantity. |
+| Market-order protection | Regular session only, not in the first or last 15 minutes. Refuse if the quote is older than 60 seconds or the bid-ask spread is over 0.5%. |
+| Same-day round trips | Never buy and sell the same symbol on the same day (no day trades). A buy from run 1 can't be sold in run 2 or 3. Positions from earlier days can be sold in any run. |
+| Sells | Only shares the ledger shows the bot bought. The dedicated account makes this a backstop. |
+| Loss stop | If bot equity falls $20 below the money put in, new buys stop and the user is notified. Sells are still allowed. Only the user can reset it. |
+| Kill switch | If `trading/STOP` exists or `enabled` is false, no orders are placed and the bot's open orders are cancelled. |
+
+**Universe file.** `config/universe.json` is public data and is committed. It records the S&P 100 list and its as-of date. When membership changes (quarterly), an automated run may open a PR to update it, which the user merges. A position in a symbol that leaves the index can still be sold.
+
+## Phases
+
+### Phase 1: paper trading (no Robinhood order tools)
+
+- The trader runs the full daily loop but never sends an order. It needs only market-data tools that are already allowed (quotes, tradability, bars), so the guard stays unchanged.
+- **Fill model.** A dollar buy fills at the ask at decision time; a sell fills at the bid. That is slightly pessimistic, which suits a test. The ledger keeps fractional shares to 6 decimals.
+- **Ledger.** The ledger (`trading/ledger.json`) tracks paper cash ($100), lots, fills and P&L.
+- **Exit criteria:** at least 15 trading sessions, zero limit violations (the validator's rejections are logged, not violations), the ledger matches recomputed fills, and the user reviews the record and says go.
+
+### Phase 2: real orders, each approved in the Robinhood app
+
+- Needs the guardrail changes below (made by the user), and $100 deposited in the MCP account.
+- Before every order, the trader reads `get_trade_approval_setting` and refuses to place anything if approvals are off.
+- With approvals on, each order becomes a proposal the user places manually in the app, and the trader sends a desktop notification for each batch. A proposal not placed before the next run is withdrawn by that run's sync before Claude decides again from fresh prices. Run 3's proposals are withdrawn at 2:45pm CT. Withdrawn proposals are logged as expired, not as errors, so a stale order can never be placed late. The user confirmed on 2026-12-14 that the agent can withdraw a pending proposal. Three runs mean up to three approval rounds a day in this phase.
+- **Reconciliation.** After the close, the ledger is checked against the MCP account's orders and positions. Any mismatch stops trading until the user looks.
+- **Exit criteria:** at least 10 real orders approved and reconciled, no mismatches, and the user says go.
+
+### Phase 3: autonomous within limits
+
+- The user turns trade approvals off in the app and sets `phase: 3` in the config. The trader then accepts approvals being off. Every limit still applies.
+- Raising the $100 or $25 ceilings is a separate decision by the user, made by editing the protected files.
+
+## Guardrail changes (user only, at Phase 2)
+
+Agents cannot make these changes: the files are edit-denied on purpose. The user makes them in one change, so `internal/guard/settings_test.go` stays green.
+
+- **A new `Trade` tier in `guard.go`** listing exactly: `place_equity_order`, `cancel_equity_order`, `get_equity_orders`, `get_equity_positions`, `get_trade_approval_setting`, `get_trade_approvals`, plus whichever tool withdraws a pending proposal (`decline_trade_approval` or `cancel_equity_order`; confirm with `reporter schema`). `review_equity_order` is optional, as a pre-check. Options, crypto and advanced orders stay denied.
+- **`guard.Check` is unchanged** and still rejects the Trade tier. A new `guard.CheckTrade(tool)` passes it, and only `internal/trade` calls it. A test enforces that no other package does.
+- **The `rh-guard` hook and `permissions.deny` keep blocking every order tool for Claude Code itself.** Claude can only trade by writing a proposal for `cmd/trader` to validate.
+- **New entries in `permissions.deny`:** `Edit(internal/trade/limits.go)`, `Edit(config/trading.local.json)`, `Edit(trading/ledger.json)`.
+- **CLAUDE.md:** replace "never trade" with the narrower rule: "only `cmd/trader` places orders, within `limits.go`; agents never call order tools directly or edit limits, ledger or guard files."
+
+## Layout (planned)
+
+- `internal/trade`: limits, validator, paper broker, real broker (Phase 2), ledger, reconciliation.
+- `cmd/trader`: `sync`, `run`, `settle`, `status`, `stop`, `resume` (resume is for the user only).
+- `config/universe.json` (committed): S&P 100 symbols and their as-of date.
+- `trading/` (gitignored): `proposals/DATE/run-N.json`, `log/`, `ledger.json`, `STOP`.
+- `.claude/skills/trade-run/`: Claude's decision step for one run (sync, decide, write the proposal, run the trader). `/start-reporter` schedules it at the three run times alongside `/daily-report`, and it refuses to run outside its 20-minute window.
+- `verify-rh-reporter` gains a `trader` feature file (paper mode end to end).
+
+## Risks to keep in view
+
+- Most short-term trading, automated or not, does worse than simply holding an index fund. The SPY comparison in every report keeps that honest.
+- Claude can be confidently wrong. The limits exist because the decider is fallible.
+- **Gaps between reviews.** Positions are reviewed three times a day, but not overnight or between runs, so a stock can fall far in between. Same-day buys can't be sold until the next day. That is acceptable at $100.
+- **Churn.** More runs mean more chances to trade on noise. The daily buy caps, the one-buy-per-symbol-per-day rule and the no-same-day-round-trip rule bound it. The report should call out any run whose decision reversed an earlier one.
+- **Cost.** Three Claude runs a day plus the report use more tokens. Each run should read only what changed since the last one (the scripts-for-repetitive-tasks rule applies).
+- **Market orders** can fill worse than the quote. The spread and timing checks limit this; S&P 100 stocks are highly liquid.
+- **Taxes.** Gains on positions held under a year are taxed as ordinary income. A wash sale (buying back within 30 days of a loss sale) counts trades in the user's other accounts too.
+- **Cash account settlement.** In a cash account, selling and rebuying before the sale settles can cause good-faith violations. The ledger tracks settled cash and buys only with it.
+- **The $100 can go to zero.** Treat it as tuition.
+
+## Open questions
+
+1. **Exact order parameters.** The field names for dollar vs share orders, and the time-in-force values, of `place_equity_order` stay hidden while it is denied. Before Phase 2, add a read-only `reporter schema <tool>` that prints a tool's input schema from the server's tool list without calling the tool. Robinhood's docs confirm dollar-based market orders exist.
+2. **Extended hours.** Out of scope: regular session only, per the limits.
