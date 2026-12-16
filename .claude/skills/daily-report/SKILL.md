@@ -18,6 +18,8 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 
 3. **Read the inputs:** `reports/<DATE>.md` (tables plus `<!-- WRITE: id | guidance -->` placeholders), `reports/<DATE>/data.json` (any number you cite beyond the tables), and `reports/concepts.json` (concepts already taught; create it as `[]` if missing).
 
+   Sanity-check the numbers before writing: SPY's % should be within about 0.3 points of the S&P 500's, and QQQ's within about 0.3 of the Nasdaq-100's. If every ETF, sector and ticker sits near 0% while the indexes moved, the quotes' previous close has rolled forward (see `docs/mcp-research.md`). Stop and fix the fetch on a branch; don't write prose around wrong numbers. On 2026-12-15 an 8:31pm ET fetch showed SPY -0.01% against the S&P 500's -1.30%.
+
 4. **Research the news** with the built-in WebSearch in `standard` mode, sending all searches in one turn. Cover:
    - the day's overall market story;
    - the top and bottom sectors;
