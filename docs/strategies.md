@@ -51,7 +51,11 @@ Parameters are in trading days. RSI, SMA and ATR come from `get_equity_technical
   - the gap day closed above its open (the gain held).
 - **Sell:** after 20 days, or if the price closes below the gap day's low.
 - **Source:** Ball and Brown (1968), Bernard and Thomas (1989).
-- **Data limit:** `get_earnings_results` returns only the trailing 8 quarters, so this strategy can't be backtested over 10 years (see open questions).
+- **Gate exception (user, 2026-12-15):** `get_earnings_results` returns only the trailing 8 quarters, so this strategy is backtested on the roughly 2 years available (about 700 S&P 100 reports) instead of from 2010.
+  - The other criteria still apply: at least 100 trades, positive expectancy after slippage, and a worst drop no deeper than SPY's.
+  - The two-halves check uses each year of the 2 years.
+  - It is enabled only after the user reviews those results and signs off in this file.
+  - Its live scorecard is watched more closely: the report flags it as "short backtest" until it has 20 closed trades.
 
 ## How "good" is decided
 
@@ -80,9 +84,3 @@ Caveat: using today's S&P 100 list for the past is *survivorship bias*: it leave
 
 Claude may propose a new strategy, or a new version of one, as a pull request. The PR carries the rules in this format, the concept it teaches, its source, and backtest results that pass the gate. It's used only after the user merges it. Automated runs follow the usual `agent/<topic>` branch rule.
 
-## Open questions
-
-1. **Post-earnings drift can't meet the 10-year gate:** only about 2 years of earnings data are available (roughly 700 S&P 100 reports, so enough trades, but one market period). Options:
-   - (a) backtest it on the 2 years and require your explicit sign-off;
-   - (b) replace it with "gap and hold" (2%+ gap up on 2x normal volume, no earnings data needed), which can be tested over 10 years;
-   - (c) leave it disabled for now.
