@@ -5,7 +5,7 @@ Draft started with the user on 2026-12-14. Nothing here is built, and nothing is
 ## Decisions
 
 - **Goal: learn by doing, small stakes.** Every trade must be explainable, and the daily report teaches from it. Profit is secondary.
-- **Decider: Claude, within hard limits.** Claude picks trades and decides exits fresh each day. Go code enforces the limits, and Claude cannot change them.
+- **Decider: Claude, within hard limits and a strategy playbook.** Every trade comes from a named strategy in [strategies.md](strategies.md) (user, 2026-12-15). Code finds the live signals; Claude picks among them or passes. Strategy exits are binding, and Claude may only sell earlier, with a reason. Go code enforces the limits and the playbook, and Claude cannot change them.
 - **Budget:** $100 at risk in the first live phase, at most $25 per order. The loss stop is 20% ($20).
 - **Universe:** any of the S&P 100 (the 100 largest US companies in the S&P 500). The user has no preferred names.
 - **Account:** a dedicated Robinhood MCP account that holds only the bot's money. It is a **cash account** (user, 2026-12-14): no margin, and the ledger buys only with settled cash.
@@ -28,11 +28,12 @@ Sources: Robinhood support articles "Onboarding an external agent", "Trading wit
 
 Three decision runs (1 = 9:15am, 2 = 11:45am, 3 = 2:15pm CT), then one settle and the report:
 
-1. **Sync (start of each run).** `go run ./cmd/trader sync` records fills and approvals from earlier runs and, in Phase 2, withdraws any proposal still waiting for approval. Claude then decides from the real current state.
-2. **Decide.** Claude reads current quotes, intraday moves, technicals, news, the bot's ledger, and that day's earlier proposals and results. It writes `trading/proposals/DATE/run-N.json`: new buys, plus a keep-or-sell decision for every open position. "No trade this run" is valid.
-3. **Validate and act.** `go run ./cmd/trader run -date DATE -run N` checks every order against the limits. It places the ones that pass (paper or real, depending on the phase) and rejects the rest with a reason. It never resizes or "fixes" an order.
-4. **Settle (after the close, once).** The trader reconciles the whole day: fills, approvals, and expired proposals. It updates the ledger and writes `trading/log/DATE.jsonl`.
-5. **Explain (3:35pm CT report).** The daily report gains a "Trades" section: each run's decisions or skips and why, the concepts behind them, and the bot's P&L next to what the same dollars would have done in SPY.
+1. **Sync (start of each run).** `go run ./cmd/trader sync` records fills and approvals from earlier runs and, in Phase 2, withdraws any proposal still waiting for approval. It then checks every open position's strategy exits and sells those whose stop, time limit or exit signal has fired.
+2. **Scan.** `go run ./cmd/trader scan -run N` evaluates every enabled strategy and writes `trading/candidates/DATE/run-N.json`: the live buy signals, ranked, with their stops, targets and time limits.
+3. **Decide.** Claude reads the candidates, news, the bot's ledger, and that day's earlier proposals and results. It writes `trading/proposals/DATE/run-N.json`: buys chosen from the candidates, plus keep-or-sell-early for every open position. "No trade this run" is valid.
+4. **Validate and act.** `go run ./cmd/trader run -date DATE -run N` checks every order against the limits, and checks that the order's strategy signal is still live. It places the ones that pass (paper or real, depending on the phase) and rejects the rest with a reason. It never resizes or "fixes" an order.
+5. **Settle (after the close, once).** The trader reconciles the whole day: fills, approvals, and expired proposals. It updates the ledger and writes `trading/log/DATE.jsonl`.
+6. **Explain (3:35pm CT report).** The daily report gains a "Trades" section: each run's decisions or skips and why, the strategy and concept behind each, the strategy scorecards, and the bot's P&L next to what the same dollars would have done in SPY.
 
 **Half days.** When the market closes early (noon CT, e.g. the day after Thanksgiving or Christmas Eve), only run 1 happens, and its proposals are withdrawn at 11:45am CT. The trader reads each session's real hours and never assumes a 3:00pm close.
 
@@ -51,18 +52,27 @@ Claude never calls a Robinhood order tool directly. Only `cmd/trader` can place 
       "symbol": "MSFT",
       "side": "buy",
       "dollars": 20.00,
-      "thesis": "Why this trade, in plain words",
-      "concept": "The idea it teaches (e.g. buying after a pullback)"
+      "strategy": "dip",
+      "signal_id": "2026-12-15-run2-dip-MSFT",
+      "thesis": "Why this candidate over the others, in plain words"
     }
   ],
+  "skipped": [
+    { "signal_id": "2026-12-15-run2-breakout-JPM", "reason": "Reports earnings Thursday" }
+  ],
   "holds": [
-    { "symbol": "JPM", "decision": "keep", "reason": "Thesis unchanged; up 1.2% since entry" }
+    { "symbol": "JPM", "decision": "keep", "reason": "No exit fired; thesis unchanged" }
   ],
   "no_trade_reason": "Only when orders is empty"
 }
 ```
 
-The trader rejects a proposal that leaves any open position without a `holds` entry or a sell order. That forces Claude to review every position at every run, since there are no automatic exits.
+The trader rejects a proposal that:
+
+- leaves any open position without a `holds` entry or a sell order;
+- leaves any candidate neither ordered nor `skipped` with a reason.
+
+That forces Claude to account for every position and every signal at every run. Skipped signals are scored too, so the record shows whether skipping helped.
 
 ## Hard limits (enforced in Go, Phase 1 onward)
 
@@ -90,7 +100,8 @@ The ceilings live in `internal/trade/limits.go`, which agents may not edit (adde
 
 ### Phase 1: paper trading (no Robinhood order tools)
 
-- The trader runs the full daily loop but never sends an order. It needs only market-data tools that are already allowed (quotes, tradability, bars), so the guard stays unchanged.
+- **Before paper starts:** each strategy must pass the backtest gate in [strategies.md](strategies.md). Only passing strategies are enabled.
+- The trader runs the full daily loop but never sends an order. It needs only market-data tools that are already allowed (quotes, tradability, bars, technicals, earnings), so the guard stays unchanged.
 - **Fill model.** A dollar buy fills at the ask at decision time; a sell fills at the bid. That is slightly pessimistic, which suits a test. The ledger keeps fractional shares to 6 decimals.
 - **Ledger.** The ledger (`trading/ledger.json`) tracks paper cash ($100), lots, fills and P&L.
 - **Exit criteria:** at least 15 trading sessions, zero limit violations (the validator's rejections are logged, not violations), the ledger matches recomputed fills, and the user reviews the record and says go.
@@ -121,16 +132,20 @@ Agents cannot make these changes: the files are edit-denied on purpose. The user
 ## Layout (planned)
 
 - `internal/trade`: limits, validator, paper broker, real broker (Phase 2), ledger, reconciliation.
-- `cmd/trader`: `sync`, `run`, `settle`, `status`, `stop`, `resume` (resume is for the user only).
+- `internal/strategy`: the playbook (signals, exits, ranking), shared by the live scanner and the backtester.
+- `cmd/trader`: `sync`, `scan`, `run`, `settle`, `status`, `stop`, `resume` (resume is for the user only).
+- `cmd/backtest`: the backtest gate; results go into `docs/strategies.md`.
+- `trading/cache/`: daily bars, so backtests and scans don't refetch history.
 - `config/universe.json` (committed): S&P 100 symbols and their as-of date.
 - `trading/` (gitignored): `proposals/DATE/run-N.json`, `log/`, `ledger.json`, `STOP`.
-- `.claude/skills/trade-run/`: Claude's decision step for one run (sync, decide, write the proposal, run the trader). `/start-reporter` schedules it at the three run times alongside `/daily-report`, and it refuses to run outside its 20-minute window.
+- `.claude/skills/trade-run/`: Claude's decision step for one run (sync, scan, choose from the candidates, write the proposal, run the trader). `/start-reporter` schedules it at the three run times alongside `/daily-report`, and it refuses to run outside its 20-minute window.
 - `verify-rh-reporter` gains a `trader` feature file (paper mode end to end).
 
 ## Risks to keep in view
 
 - Most short-term trading, automated or not, does worse than simply holding an index fund. The SPY comparison in every report keeps that honest.
 - Claude can be confidently wrong. The limits exist because the decider is fallible.
+- **Backtests flatter.** They use today's S&P 100 for the past (survivorship bias), and real fills differ from modeled ones. Passing the gate is a minimum bar, not a forecast. The paper and live scorecards are the real test.
 - **Gaps between reviews.** Positions are reviewed three times a day, but not overnight or between runs, so a stock can fall far in between. Same-day buys can't be sold until the next day. That is acceptable at $100.
 - **Churn.** More runs mean more chances to trade on noise. The daily buy caps, the one-buy-per-symbol-per-day rule and the no-same-day-round-trip rule bound it. The report should call out any run whose decision reversed an earlier one.
 - **Cost.** Three Claude runs a day plus the report use more tokens. Each run should read only what changed since the last one (the scripts-for-repetitive-tasks rule applies).
