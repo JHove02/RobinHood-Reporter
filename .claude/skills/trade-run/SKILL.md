@@ -1,6 +1,6 @@
 ---
 name: trade-run
-description: One paper-trading decision run (sync exits, scan signals, choose, place on paper). Fired by the schedule at 9:15am, 11:45am and 2:30pm CT with the run number; only run 3 buys.
+description: One paper-trading decision run (sync exits, scan signals, choose, place on paper). Started headless by the bot (`cmd/bot`) at 9:15am, 11:45am and 2:30pm CT with the run number, only when there is something to decide; only run 3 buys.
 disable-model-invocation: true
 ---
 
@@ -23,7 +23,7 @@ Phase 1 is **paper trading**: `cmd/trader` fills orders on paper at live quotes 
 
 `go run` exits 1 for any failure and prints the command's real exit code as `exit status N` on the last line of stderr. Go by that line (and the message before it), not by the shell's exit code.
 
-1. **Sync and scan.** Run `go run ./cmd/trader scan -run N`. It sells positions whose exit rule fired, then prints the candidates file path (`trading/candidates/DATE/run-N.json`) and a summary.
+1. **Sync and scan.** The bot (`cmd/bot`) runs the scan just before starting you, so if `trading/candidates/DATE/run-N.json` was generated in the last 10 minutes, use it and skip to step 2. Otherwise run `go run ./cmd/trader scan -run N`. It sells positions whose exit rule fired, then prints the candidates file path (`trading/candidates/DATE/run-N.json`) and a summary.
    - Exit 4 (outside the window, market closed, missed run): stop quietly. Missed runs are never caught up.
    - Exit 3 (login expired): run `scripts/notify.ps1` with the title "Trade run skipped" and the message "Robinhood login needed: go run ./cmd/reporter login". Then stop.
    - Exit 5 (kill switch): notify with the title "Trading halted" and the printed reason, then stop.

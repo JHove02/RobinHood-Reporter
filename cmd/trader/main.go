@@ -6,7 +6,7 @@
 //	go run ./cmd/trader scan -preview      show today's signals without acting (any time)
 //	go run ./cmd/trader sync -run N        only sell positions whose exit rule fired
 //	go run ./cmd/trader run -run N         validate trading/proposals/DATE/run-N.json and place it (paper)
-//	go run ./cmd/trader watch              stop-loss check (every 15 minutes, no Claude; see scripts/trader-watch.ps1)
+//	go run ./cmd/trader watch              stop-loss check (the bot runs it every 15 minutes, no Claude)
 //	go run ./cmd/trader settle [-date D] [-markdown]   after the close: record the day
 //	go run ./cmd/trader status             ledger summary (offline)
 //	go run ./cmd/trader stop [-reason R]   kill switch: create trading/STOP

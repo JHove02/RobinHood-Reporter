@@ -29,7 +29,7 @@ Sources: Robinhood support articles "Onboarding an external agent", "Trading wit
 
 Three decision runs (1 = 9:15am and 2 = 11:45am review positions; 3 = 2:30pm CT also buys), a stop-loss watch every 15 minutes, then one settle and the report:
 
-0. **Watch (every 15 minutes, 8:45am–2:30pm CT, no Claude).** `go run ./cmd/trader watch`, scheduled by Windows Task Scheduler (`scripts/install-trader-watch.ps1`), sells any position bought before today whose last trade is at or below its stop. With no positions it makes no Robinhood call.
+0. **Watch (every 15 minutes, 8:45am–2:30pm CT, no Claude).** The bot (`cmd/bot`) runs the same check as `go run ./cmd/trader watch` in-process. It sells any position bought before today whose last trade is at or below its stop. With no positions it makes no Robinhood call.
 1. **Sync (start of each run).** `go run ./cmd/trader sync` records fills and approvals from earlier runs and, in Phase 2, withdraws any proposal still waiting for approval. It then sells positions whose stop has fired and, at run 3 only, those whose time limit or exit signal has fired.
 2. **Scan.** `go run ./cmd/trader scan -run N` evaluates every enabled strategy and writes `trading/candidates/DATE/run-N.json`: the live buy signals, ranked, with their stops, targets and time limits. Only run 3's candidates can be bought; at runs 1 and 2 the signals are listed as `filtered` for information.
 3. **Decide.** Claude reads the candidates, news, the bot's ledger, and that day's earlier proposals and results. It writes `trading/proposals/DATE/run-N.json`: buys chosen from the candidates, plus keep-or-sell-early for every open position. "No trade this run" is valid.
@@ -153,6 +153,7 @@ Agents cannot make these changes: the files are edit-denied on purpose. The user
 
 ## Layout
 
+- `cmd/bot` and `internal/bot`: the orchestrator that runs every scheduled job (see `design.md`).
 - `internal/trade`: limits, clock, validator, paper fills, ledger, settle (built); real broker and reconciliation (Phase 2).
 - `internal/strategy`: the playbook (signals, exits, ranking), shared by the live scanner and the backtester.
 - `cmd/trader`: `scan` (includes sync; `-preview` shows signals any time without acting), `sync`, `run`, `settle`, `status`, `stop`, `resume` (resume is for the user only). Exit codes are in its doc comment.
@@ -160,7 +161,7 @@ Agents cannot make these changes: the files are edit-denied on purpose. The user
 - `trading/cache/`: daily bars, so backtests and scans don't refetch history.
 - `config/universe.json` (committed): S&P 100 symbols and their as-of date.
 - `trading/` (gitignored): `candidates/`, `proposals/` and `results/` (each `DATE/run-N.json`), `daily/DATE.json`, `log/DATE.jsonl`, `ledger.json`, `STOP`, and `cache/live/` for the trader's bars.
-- `.claude/skills/trade-run/`: Claude's decision step for one run (sync, scan, choose from the candidates, write the proposal, run the trader). `/start-reporter` schedules it at the three run times alongside `/daily-report`, and it refuses to run outside its 20-minute window.
+- `.claude/skills/trade-run/`: Claude's decision step for one run (sync, scan, choose from the candidates, write the proposal, run the trader). The bot runs each trade run's sync and scan itself, and starts Claude headless with `/trade-run N` only when there are candidates or positions to decide on; otherwise it records a no-trade proposal on its own. The trader refuses any run outside its 20-minute window.
 - `verify-rh-reporter` gains a `trader` feature file (paper mode end to end).
 
 ## Risks to keep in view

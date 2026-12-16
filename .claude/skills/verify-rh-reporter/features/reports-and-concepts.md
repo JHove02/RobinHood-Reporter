@@ -33,6 +33,6 @@ Preconditions:
 
 ## Gotchas
 
-- Reports are kept for the current and previous week only (`cleanup-reports`). A date from earlier returns 404 even though `reports/history/` still has its data. That is intended.
+- Reports are kept for the current and previous week only (the bot's `report.Cleanup`). A date from earlier returns 404 even though `reports/history/` still has its data. That is intended.
 - A report counts only once it is finished (no `<!-- WRITE:` placeholders). A skeleton from a fresh `reporter fetch` is invisible until filled. `up -fetch` fills placeholders with scaffold prose only inside the run dir.
 - Concepts whose report was cleaned up show no `Read the full explanation` link.

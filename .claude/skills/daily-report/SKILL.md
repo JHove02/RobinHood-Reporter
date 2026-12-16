@@ -6,12 +6,12 @@ disable-model-invocation: true
 
 # Daily report
 
-Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go owns every number; you own the explanations. Run all commands from the repo root. `go run` exits 1 for any failure and prints the real exit code as `exit status N` on the last line of stderr: the exit codes below refer to that line.
+Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go owns every number; you own the explanations. The bot (`cmd/bot`) starts this skill headless at 3:35pm CT and at startup, only when a report is missing, and applies the retention rule itself afterwards. Run all commands from the repo root. `go run` exits 1 for any failure and prints the real exit code as `exit status N` on the last line of stderr: the exit codes below refer to that line.
 
 ## Steps
 
 1. **Find the sessions to write.** Run `go run ./cmd/reporter missing`. It prints dates oldest first, one per line.
-   - No output: nothing to write (weekend, holiday, or already written). Skip to step 9.
+   - No output: nothing to write (weekend, holiday, or already written). Stop.
    - Exit 3: the Robinhood login expired. Run the notify script (step 8) with the message "Robinhood login needed: run `go run ./cmd/reporter login`", then stop.
 
 2. **For each date, oldest first, fetch the data.** Run `go run ./cmd/reporter fetch -date <DATE>`. It prints the report path `reports/<DATE>.md`. Exit 4 (no session) or 5 (already finished): move to the next date.
@@ -43,24 +43,22 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
 6. **Record the concept.** Append `{"date": "<DATE>", "concept": "<name>", "summary": "<one line>"}` to `reports/concepts.json`.
 
 7. **Capture lessons.** Look back over this run for anything that failed, needed a retry, was done by hand more than once, or that the user corrected earlier. Turn each into a lasting fix:
-   - a repeated manual step becomes a script in `scripts/` or a `reporter` subcommand;
+   - a repeated manual step becomes a `reporter` subcommand or other Go code, not a new script;
    - a better process becomes an edit to this skill or to CLAUDE.md.
 
    Every repo change from this run, including skills and docs, goes through a pull request. Never commit to `main` or merge a PR:
    - Run `gh pr list` first, and skip any lesson an open PR already covers.
    - Create `agent/<topic>` from `main` before editing. Commit with the files named explicitly (`reports/` and `config/` stay out of git) and `go test ./...` passing.
    - Push the branch and open the PR with `gh pr create --base main`, saying what changed and why. Keep followed tickers and account details out of the branch and the PR.
-   - Switch back to `main`.
+   - Switch back to the branch that was checked out before you started (the bot runs from it, so leaving another branch checked out breaks the next trade run).
    - If the push or PR fails (e.g. `gh` is not logged in), leave the commit on its local branch and say in the report that the PR still needs opening.
 
    Finally, replace the `changes` placeholder with one line per change and why, with the PR link, or "No changes today."
 
-8. **Verify, then notify.** The report is done when `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-report.ps1 -Date <DATE>` exits 0 (no placeholders left; it also warns when the prose is outside 800–1,200 words). Then run:
+8. **Verify, then notify.** The report is done when `go run ./cmd/reporter check-report -date <DATE>` exits 0 (no placeholders left; it also warns when the prose is outside 800–1,200 words). Then run:
    `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/notify.ps1 -Title "Market recap ready" -Message "reports/<DATE>.md"`
 
-9. **Clean up old reports.** After every date is written (and also when step 1 found nothing to do), follow `.claude/skills/cleanup-reports/SKILL.md`.
-
-10. **Renew the schedule** if the scheduler said this is the recurring job's final run: do the scheduling step of `.claude/skills/start-reporter/SKILL.md`.
+Old reports are deleted by the bot after this skill finishes (current and previous week kept; `concepts.json` kept forever), so don't delete any.
 
 ## Writing rules
 

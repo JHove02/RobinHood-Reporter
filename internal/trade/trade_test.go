@@ -2,9 +2,9 @@ package trade
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/JHove02/robinhood-reporter/internal/trade/tradetest"
 	"math"
 	"os"
 	"path/filepath"
@@ -13,149 +13,17 @@ import (
 	"time"
 )
 
-// fakeMarket is a Robinhood stand-in that serves only market-data tools and
-// fails the test on anything else.
-type fakeMarket struct {
-	t      *testing.T
-	now    time.Time
-	closes map[string]map[string]float64 // completed sessions
-	live   map[string]float64            // today's last trade
-	spread float64                       // fraction of price
-	stale  bool                          // quotes 2 minutes old
-	report map[string]string             // symbol -> upcoming report date
-	calls  []string
-}
+type fakeMarket = tradetest.Market
 
-func (f *fakeMarket) Call(_ context.Context, tool string, args map[string]any) (json.RawMessage, error) {
-	f.calls = append(f.calls, tool)
-	switch tool {
-	case "get_equity_historicals":
-		return f.bars(args["symbols"].([]string))
-	case "get_equity_quotes":
-		return f.quotes(args["symbols"].([]string))
-	case "get_earnings_calendar":
-		var res []map[string]any
-		for sym, d := range f.report {
-			res = append(res, map[string]any{"symbol": sym, "report": map[string]any{"date": d, "timing": "pm"}})
-		}
-		return json.Marshal(map[string]any{"data": map[string]any{"results": res}})
-	}
-	f.t.Fatalf("trader called %s: only market-data tools are allowed", tool)
-	return nil, errors.New("unexpected tool")
-}
+func at(date string, hh, mm int) time.Time { return tradetest.At(date, hh, mm) }
 
-func (f *fakeMarket) bars(syms []string) (json.RawMessage, error) {
-	var res []map[string]any
-	for _, sym := range syms {
-		var bars []map[string]any
-		for _, d := range sortedDates(f.closes[sym]) {
-			c := f.closes[sym][d]
-			bars = append(bars, map[string]any{
-				"begins_at": d + "T00:00:00Z", "open_price": s(c), "high_price": s(c * 1.01),
-				"low_price": s(c * 0.99), "close_price": s(c), "volume": 1000,
-			})
-		}
-		res = append(res, map[string]any{"symbol": sym, "bars": bars})
-	}
-	return json.Marshal(map[string]any{"data": map[string]any{"results": res}})
-}
-
-func (f *fakeMarket) quotes(syms []string) (json.RawMessage, error) {
-	var res []map[string]any
-	qt := f.now.Add(-5 * time.Second)
-	if f.stale {
-		qt = f.now.Add(-2 * time.Minute)
-	}
-	for _, sym := range syms {
-		p, ok := f.live[sym]
-		if !ok {
-			continue
-		}
-		dates := sortedDates(f.closes[sym])
-		prev := dates[len(dates)-1]
-		half := p * f.spread / 2
-		res = append(res, map[string]any{"symbol": sym, "quote": map[string]any{
-			"symbol": sym, "state": "active", "last_trade_price": s(p),
-			"bid_price": s(p - half), "ask_price": s(p + half),
-			"previous_close": s(f.closes[sym][prev]), "previous_close_date": prev,
-			"venue_bid_time": qt.UTC().Format(time.RFC3339Nano), "venue_ask_time": qt.UTC().Format(time.RFC3339Nano),
-			"venue_last_trade_time": f.now.Add(-time.Minute).UTC().Format(time.RFC3339Nano),
-		}})
-	}
-	return json.Marshal(map[string]any{"data": map[string]any{"results": res}})
-}
-
-func s(x float64) string { return fmt.Sprintf("%.4f", x) }
-
-func sortedDates(m map[string]float64) []string {
-	var ds []string
-	for d := range m {
-		ds = append(ds, d)
-	}
-	for i := 1; i < len(ds); i++ {
-		for j := i; j > 0 && ds[j] < ds[j-1]; j-- {
-			ds[j], ds[j-1] = ds[j-1], ds[j]
-		}
-	}
-	return ds
-}
-
-// weekdaysThrough returns n weekdays ending on end.
-func weekdaysThrough(end string, n int) []string {
-	t, _ := time.Parse(dateLayout, end)
-	var out []string
-	for len(out) < n {
-		if t.Weekday() != time.Saturday && t.Weekday() != time.Sunday {
-			out = append([]string{t.Format(dateLayout)}, out...)
-		}
-		t = t.AddDate(0, 0, -1)
-	}
-	return out
-}
-
-// at returns a time on date at hh:mm Central.
-func at(date string, hh, mm int) time.Time {
-	d, _ := time.ParseInLocation(dateLayout, date, Central)
-	return d.Add(time.Duration(hh)*time.Hour + time.Duration(mm)*time.Minute)
-}
-
-// newWorld: 320 sessions through Tuesday 2026-12-15. SPY and AAA trend up;
-// AAA then falls 3% a day for three days (a dip signal on Wednesday). BBB
-// drifts down (no signal).
+// newWorld is tradetest.NewWorld with a Trader on it.
 func newWorld(t *testing.T) (*Trader, *fakeMarket) {
 	dir := t.TempDir()
-	u := `{"index":"test","as_of":"2026-12-01","symbols":["AAA","BBB"]}`
-	if err := os.WriteFile(filepath.Join(dir, "universe.json"), []byte(u), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	f := &fakeMarket{t: t, closes: map[string]map[string]float64{"SPY": {}, "AAA": {}, "BBB": {}}, spread: 0.0004}
-	dates := weekdaysThrough("2026-12-15", 320)
-	for i, d := range dates {
-		f.closes["SPY"][d] = 400 * math.Exp(0.001*float64(i))
-		a := 100 * math.Exp(0.0015*float64(i))
-		if back := len(dates) - 1 - i; back < 3 {
-			a = 100 * math.Exp(0.0015*float64(len(dates)-4)) * math.Pow(0.97, float64(3-back))
-		}
-		f.closes["AAA"][d] = a
-		f.closes["BBB"][d] = 60 - 10*float64(i)/float64(len(dates))
-	}
-	last := dates[len(dates)-1]
-	f.live = map[string]float64{"SPY": f.closes["SPY"][last] * 1.001, "AAA": f.closes["AAA"][last] * 0.995, "BBB": 50}
+	f, u := tradetest.NewWorld(t, dir, false)
 	tr := &Trader{Dir: filepath.Join(dir, "trading"), ConfigPath: filepath.Join(dir, "trading.local.json"),
-		UniversePath: filepath.Join(dir, "universe.json"), C: f, Now: func() time.Time { return f.now }}
+		UniversePath: u, C: f, Now: func() time.Time { return f.Now }}
 	return tr, f
-}
-
-// nextDay records today's live prices as completed closes and moves on.
-func (f *fakeMarket) nextDay(date string, live map[string]float64) {
-	today := f.now.In(Eastern).Format(dateLayout)
-	for sym, p := range f.live {
-		f.closes[sym][today] = p
-	}
-	for sym, p := range live {
-		f.live[sym] = p
-	}
-	f.now = at(date, 9, 20)
 }
 
 func writeProposal(t *testing.T, tr *Trader, p Proposal) {
@@ -176,7 +44,7 @@ func TestPaperDay(t *testing.T) {
 	ctx := context.Background()
 
 	// Run 1 lists the signal but can't buy: buys happen at BuyRun.
-	f.now = runAt("2026-12-16", 1)
+	f.Now = runAt("2026-12-16", 1)
 	c1, _, err := tr.Scan(ctx, 1, false)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +53,7 @@ func TestPaperDay(t *testing.T) {
 		t.Fatalf("run 1: candidates %+v, filtered %+v", c1.Signals, c1.Filtered)
 	}
 
-	f.now = runAt("2026-12-16", BuyRun)
+	f.Now = runAt("2026-12-16", BuyRun)
 	c, _, err := tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +83,7 @@ func TestPaperDay(t *testing.T) {
 		t.Fatalf("decisions = %+v", r.Decisions)
 	}
 	fill := r.Decisions[0].Fill
-	if fill.Price <= f.live["AAA"] || fill.Shares != floorTo(20/fill.Price, 6) || fill.Stop <= 0 || fill.MaxDays != 10 {
+	if fill.Price <= f.Live["AAA"] || fill.Shares != floorTo(20/fill.Price, 6) || fill.Stop <= 0 || fill.MaxDays != 10 {
 		t.Fatalf("buy fill = %+v (want ask price, 6-decimal shares, stop, 10 days)", fill)
 	}
 	if _, err := tr.Run(ctx, BuyRun); err == nil || !strings.Contains(err.Error(), "already placed") {
@@ -224,8 +92,8 @@ func TestPaperDay(t *testing.T) {
 
 	// Thursday: AAA bounces above its 5-day average. Run 1 doesn't sell (the
 	// exit signal is judged near the close); run 3 sells at the bid.
-	f.nextDay("2026-12-17", map[string]float64{"AAA": f.live["AAA"] * 1.08, "SPY": f.live["SPY"] * 1.005})
-	f.now = runAt("2026-12-17", 1)
+	f.NextDay("2026-12-17", map[string]float64{"AAA": f.Live["AAA"] * 1.08, "SPY": f.Live["SPY"] * 1.005})
+	f.Now = runAt("2026-12-17", 1)
 	c2, _, err := tr.Scan(ctx, 1, false)
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +101,7 @@ func TestPaperDay(t *testing.T) {
 	if len(c2.Sync.Sold) != 0 || len(c2.Positions) != 1 {
 		t.Fatalf("run 1 sold %+v", c2.Sync.Sold)
 	}
-	f.now = runAt("2026-12-17", BuyRun)
+	f.Now = runAt("2026-12-17", BuyRun)
 	c3, _, err := tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)
@@ -242,7 +110,7 @@ func TestPaperDay(t *testing.T) {
 		t.Fatalf("Thursday sync = %+v", c3.Sync)
 	}
 	sold := c3.Sync.Sold[0]
-	if sold.Price >= f.live["AAA"] || sold.Shares != fill.Shares {
+	if sold.Price >= f.Live["AAA"] || sold.Shares != fill.Shares {
 		t.Fatalf("sell fill = %+v (want the bid, whole lot)", sold)
 	}
 	if len(c3.Signals) != 0 {
@@ -259,14 +127,14 @@ func TestPaperDay(t *testing.T) {
 	}
 
 	// Only market-data tools were used.
-	for _, c := range f.calls {
+	for _, c := range f.Calls {
 		if !strings.HasPrefix(c, "get_") {
 			t.Fatalf("called %s", c)
 		}
 	}
 
 	// Settle after the close writes the day's record.
-	f.now = at("2026-12-17", 15, 30)
+	f.Now = at("2026-12-17", 15, 30)
 	d, err := tr.Settle(ctx, "2026-12-17")
 	if err != nil {
 		t.Fatal(err)
@@ -281,12 +149,12 @@ func TestWatchStop(t *testing.T) {
 	ctx := context.Background()
 
 	// Nothing held: watch makes no Robinhood call.
-	f.now = at("2026-12-16", 10, 0)
-	if r, err := tr.Watch(ctx); err != nil || r.Checked != 0 || len(f.calls) != 0 {
-		t.Fatalf("empty watch: %+v %v, calls %v", r, err, f.calls)
+	f.Now = at("2026-12-16", 10, 0)
+	if r, err := tr.Watch(ctx); err != nil || r.Checked != 0 || len(f.Calls) != 0 {
+		t.Fatalf("empty watch: %+v %v, calls %v", r, err, f.Calls)
 	}
 
-	f.now = runAt("2026-12-16", BuyRun)
+	f.Now = runAt("2026-12-16", BuyRun)
 	c, _, err := tr.Scan(ctx, BuyRun, false)
 	if err != nil || len(c.Signals) != 1 {
 		t.Fatalf("scan: %v %+v", err, c)
@@ -301,27 +169,27 @@ func TestWatchStop(t *testing.T) {
 	stop := r.Decisions[0].Fill.Stop
 
 	// Same day: never sold, even below the stop.
-	f.now = at("2026-12-16", 14, 40)
-	f.live["AAA"] = stop * 0.9
+	f.Now = at("2026-12-16", 14, 40)
+	f.Live["AAA"] = stop * 0.9
 	if r, err := tr.Watch(ctx); err != nil || r.Checked != 0 {
 		t.Fatalf("same-day watch: %+v %v", r, err)
 	}
 
 	// Next morning above the stop: kept. Then it falls through: sold at the bid.
-	f.nextDay("2026-12-17", map[string]float64{"AAA": stop * 1.02})
-	f.now = at("2026-12-17", 9, 0)
+	f.NextDay("2026-12-17", map[string]float64{"AAA": stop * 1.02})
+	f.Now = at("2026-12-17", 9, 0)
 	if r, err := tr.Watch(ctx); err != nil || len(r.Sold) != 0 || r.Checked != 1 {
 		t.Fatalf("above stop: %+v %v", r, err)
 	}
-	f.now = at("2026-12-17", 10, 15)
-	f.live["AAA"] = stop * 0.99
+	f.Now = at("2026-12-17", 10, 15)
+	f.Live["AAA"] = stop * 0.99
 	w, err := tr.Watch(ctx)
-	if err != nil || len(w.Sold) != 1 || w.Sold[0].Reason != "stop" || w.Sold[0].Run != WatchRun || w.Sold[0].Price >= f.live["AAA"] {
+	if err != nil || len(w.Sold) != 1 || w.Sold[0].Reason != "stop" || w.Sold[0].Run != WatchRun || w.Sold[0].Price >= f.Live["AAA"] {
 		t.Fatalf("stop watch: %+v %v", w, err)
 	}
 
 	// Outside the session (first 15 minutes): skipped.
-	f.now = at("2026-12-17", 8, 40)
+	f.Now = at("2026-12-17", 8, 40)
 	if _, err := tr.Watch(ctx); !errors.Is(err, ErrSkip) {
 		t.Fatalf("early watch: %v", err)
 	}
@@ -331,11 +199,11 @@ func TestRunChecks(t *testing.T) {
 	tr, f := newWorld(t)
 	ctx := context.Background()
 
-	f.now = runAt("2026-12-16", 1).Add(20 * time.Minute) // 25 minutes late
+	f.Now = runAt("2026-12-16", 1).Add(20 * time.Minute) // 25 minutes late
 	if _, _, err := tr.Scan(ctx, 1, false); !errors.Is(err, ErrSkip) {
 		t.Fatalf("late run: %v", err)
 	}
-	f.now = runAt("2026-12-16", BuyRun)
+	f.Now = runAt("2026-12-16", BuyRun)
 	if err := os.MkdirAll(tr.Dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +213,7 @@ func TestRunChecks(t *testing.T) {
 	}
 	os.Remove(filepath.Join(tr.Dir, "STOP"))
 
-	f.report = map[string]string{"AAA": "2026-12-18"}
+	f.Report = map[string]string{"AAA": "2026-12-18"}
 	c, _, err := tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)
@@ -353,10 +221,10 @@ func TestRunChecks(t *testing.T) {
 	if len(c.Signals) != 0 || len(c.Filtered) != 1 || !strings.Contains(c.Filtered[0].Reason, "earnings") {
 		t.Fatalf("earnings blackout: %+v %+v", c.Signals, c.Filtered)
 	}
-	f.report = nil
+	f.Report = nil
 
-	f.now = runAt("2026-12-16", BuyRun).Add(time.Minute)
-	f.spread = 0.01
+	f.Now = runAt("2026-12-16", BuyRun).Add(time.Minute)
+	f.Spread = 0.01
 	c, _, err = tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)

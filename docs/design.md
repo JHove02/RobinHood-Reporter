@@ -8,10 +8,13 @@ A daily, educational recap of the US market after the close, for an owner who is
 
 ## Run model
 
-- An always-open Claude Code session. The user runs `/start-reporter`, which:
-  - creates a session cron for weekdays at 3:35pm CT (market closes 3:00pm CT);
-  - renews the cron when it reaches Claude Code's 30-day expiry (the final run says so);
-  - checks for missed trading days (PC off or asleep) and generates those reports late.
+- One command, `go run ./cmd/bot` (user decision, 2026-12-15; it replaced the always-open Claude Code session and `/start-reporter`). The bot is a Go process that:
+  - serves the dashboard;
+  - at startup, checks the Robinhood login and catches up missed reports (PC off or asleep);
+  - writes the report at 3:35pm CT on weekdays (market closes 3:00pm CT), then deletes old reports;
+  - runs the paper trader (see `trading-spec.md`).
+- Work that needs judgment runs Claude Code headless (`claude -p "/daily-report"`) with a per-job tool allowlist and `--permission-mode dontAsk`: any tool not on the list is denied without a prompt, and the project's deny rules and the rh-guard hook still apply. Everything mechanical runs in Go, and Claude isn't started when there's nothing to write or decide.
+- `go run ./cmd/bot install` starts it at logon (one Task Scheduler entry).
 - PC sleep settings are left alone; catch-up covers missed runs.
 - Days with no trading session (weekends, holidays) produce no report.
 
@@ -40,12 +43,12 @@ Jargon gets a one-line explanation the first time it appears in a report.
 - Followed tickers: `config/watchlist.local.json` (gitignored; symbols only, from the user's holdings).
 - The user's portfolio (quantities, costs, balances) never appears in reports.
 - `reports/` is gitignored. The repo lives in OneDrive, so reports and the ticker config sync there.
-- Retention: only the current and previous week's reports are kept (weeks start Monday). `/daily-report` runs `/cleanup-reports` at the end of every run. `reports/concepts.json` is never deleted.
+- Retention: only the current and previous week's reports are kept (weeks start Monday). The bot deletes older ones after each report run (`report.Cleanup`). `reports/concepts.json` is never deleted.
 - The OAuth token can trade (the only scope is `internal`), so it lives in `%APPDATA%\robinhood-reporter\`, outside the repo and outside OneDrive.
 
 ## Self-improvement
 
-- Repetitive steps become scripts or Go commands, to save tokens.
+- Repetitive steps become Go code (a `reporter` subcommand or a bot job), to save tokens. `scripts/` holds only `notify.ps1`.
 - Lessons go into skills (`.claude/skills/`), scripts, CLAUDE.md, or Go code, and are listed in that day's report.
 - Automated runs put every repo change on an `agent/<topic>` branch and open a pull request for the user to review and merge. They never commit to `main`.
 - Guardrail files are never edited by agents.
@@ -54,5 +57,5 @@ Jargon gets a one-line explanation the first time it appears in a report.
 
 1. Test whether a Go OAuth client can log in to the Robinhood MCP (registration, PKCE browser login, refresh).
 2. `cmd/reporter fetch`: data collection, trading-day detection, missed-day detection.
-3. Skills `/daily-report` and `/start-reporter`, plus the notification script.
+3. Skill `/daily-report`, plus the notification script. (`/start-reporter` was later replaced by `cmd/bot`.)
 4. First real report on the next trading close.
