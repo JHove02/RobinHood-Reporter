@@ -6,13 +6,16 @@
 //	go run ./cmd/trader scan -preview      show today's signals without acting (any time)
 //	go run ./cmd/trader sync -run N        only sell positions whose exit rule fired
 //	go run ./cmd/trader run -run N         validate trading/proposals/DATE/run-N.json and place it (paper)
+//	go run ./cmd/trader watch              stop-loss check (every 15 minutes, no Claude; see scripts/trader-watch.ps1)
 //	go run ./cmd/trader settle [-date D] [-markdown]   after the close: record the day
 //	go run ./cmd/trader status             ledger summary (offline)
 //	go run ./cmd/trader stop [-reason R]   kill switch: create trading/STOP
 //	go run ./cmd/trader resume             user only: clear trading/STOP and the loss stop
 //
-// Runs are 1 (9:15am), 2 (11:45am) and 3 (2:15pm) Central. scan, sync and run
-// act only within 20 minutes of their run's time and inside the session.
+// Runs are 1, 2 and 3 at the Central times in internal/trade/limits.go. Only
+// run 3 buys and applies exit signals and time limits; runs 1 and 2 and
+// watch apply stops only. scan, sync and run act only within 20 minutes of
+// their run's time and inside the session.
 //
 // Exit codes: 0 done, 1 error, 2 usage, 3 Robinhood login needed,
 // 4 skipped (not a run window, market closed, missed run: do nothing),
@@ -37,7 +40,7 @@ import (
 
 func main() { os.Exit(run(os.Args[1:])) }
 
-const usage = "usage: trader <scan|sync|run|settle|status|stop|resume> [flags]"
+const usage = "usage: trader <scan|sync|run|watch|settle|status|stop|resume> [flags]"
 
 func run(args []string) int {
 	if len(args) == 0 {
@@ -126,6 +129,36 @@ func run(args []string) int {
 			if len(r.Decisions) == 0 {
 				fmt.Println("no orders: " + r.Proposal.NoTradeReason)
 			}
+			return nil
+		})
+	case "watch":
+		led, err := trade.LoadLedger(filepath.Join(*dir, "ledger.json"))
+		if err != nil {
+			return fail(err)
+		}
+		lots, err := trade.Watching(led, trade.SessionFor(time.Now()).Date)
+		if err != nil {
+			return fail(err)
+		}
+		if len(lots) == 0 {
+			fmt.Println("nothing to watch")
+			return 0
+		}
+		return withClient(func() error {
+			r, err := t.Watch(ctx)
+			if err != nil {
+				return err
+			}
+			for _, f := range r.Sold {
+				fmt.Printf("sold %s at %.2f: %s\n", f.Symbol, f.Price, f.Why)
+			}
+			for _, d := range r.Deferred {
+				fmt.Println("deferred", d)
+			}
+			if r.LossStop {
+				fmt.Println("loss stop is on")
+			}
+			fmt.Printf("checked %d positions\n", r.Checked)
 			return nil
 		})
 	case "settle":

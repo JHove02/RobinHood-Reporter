@@ -9,7 +9,8 @@ Draft started with the user on 2026-12-14. Phase 1 (paper trading) is built (202
 - **Budget:** $100 at risk in the first live phase, at most $25 per order. The loss stop is 20% ($20).
 - **Universe:** any of the S&P 100 (the 100 largest US companies in the S&P 500). The user has no preferred names.
 - **Account:** a dedicated Robinhood MCP account that holds only the bot's money. It is a **cash account** (user, 2026-12-14): no margin, and the ledger buys only with settled cash.
-- **Decision times:** three runs per trading day: 9:15am, 11:45am and 2:15pm CT. These are inside the regular session (8:30am–3:00pm CT) and clear of its first and last 15 minutes. The user changed this from one run on 2026-12-14.
+- **Decision times:** three runs per trading day: 9:15am, 11:45am and 2:30pm CT. These are inside the regular session (8:30am–3:00pm CT) and clear of its first and last 15 minutes. The user changed this from one run on 2026-12-14. On 2026-12-15 the user moved all buying to run 3, now at 2:30pm (it was 2:15pm), the run closest to the close the backtest acted on. Runs 1 and 2 review positions only.
+- **Stop-loss watch:** `trader watch` checks stops every 15 minutes during the session, in Go with no Claude (user, 2026-12-15). Exit signals and time limits are judged on the close, so they fire only at run 3.
 - **Rollout:** paper, then approve each order, then autonomous (three phases, each with exit criteria).
 
 ## What Robinhood's docs say (checked 2026-12-14)
@@ -26,10 +27,11 @@ Sources: Robinhood support articles "Onboarding an external agent", "Trading wit
 
 ## How a trading day works
 
-Three decision runs (1 = 9:15am, 2 = 11:45am, 3 = 2:15pm CT), then one settle and the report:
+Three decision runs (1 = 9:15am and 2 = 11:45am review positions; 3 = 2:30pm CT also buys), a stop-loss watch every 15 minutes, then one settle and the report:
 
-1. **Sync (start of each run).** `go run ./cmd/trader sync` records fills and approvals from earlier runs and, in Phase 2, withdraws any proposal still waiting for approval. It then checks every open position's strategy exits and sells those whose stop, time limit or exit signal has fired.
-2. **Scan.** `go run ./cmd/trader scan -run N` evaluates every enabled strategy and writes `trading/candidates/DATE/run-N.json`: the live buy signals, ranked, with their stops, targets and time limits.
+0. **Watch (every 15 minutes, 8:45am–2:30pm CT, no Claude).** `go run ./cmd/trader watch`, scheduled by Windows Task Scheduler (`scripts/install-trader-watch.ps1`), sells any position bought before today whose last trade is at or below its stop. With no positions it makes no Robinhood call.
+1. **Sync (start of each run).** `go run ./cmd/trader sync` records fills and approvals from earlier runs and, in Phase 2, withdraws any proposal still waiting for approval. It then sells positions whose stop has fired and, at run 3 only, those whose time limit or exit signal has fired.
+2. **Scan.** `go run ./cmd/trader scan -run N` evaluates every enabled strategy and writes `trading/candidates/DATE/run-N.json`: the live buy signals, ranked, with their stops, targets and time limits. Only run 3's candidates can be bought; at runs 1 and 2 the signals are listed as `filtered` for information.
 3. **Decide.** Claude reads the candidates, news, the bot's ledger, and that day's earlier proposals and results. It writes `trading/proposals/DATE/run-N.json`: buys chosen from the candidates, plus keep-or-sell-early for every open position. "No trade this run" is valid.
 4. **Validate and act.** `go run ./cmd/trader run -date DATE -run N` checks every order against the limits, and checks that the order's strategy signal is still live. It places the ones that pass (paper or real, depending on the phase) and rejects the rest with a reason. It never resizes or "fixes" an order.
 5. **Settle (after the close, once).** The trader reconciles the whole day: fills, approvals, and expired proposals. It updates the ledger and writes `trading/log/DATE.jsonl`.
@@ -166,7 +168,7 @@ Agents cannot make these changes: the files are edit-denied on purpose. The user
 - Most short-term trading, automated or not, does worse than simply holding an index fund. The SPY comparison in every report keeps that honest.
 - Claude can be confidently wrong. The limits exist because the decider is fallible.
 - **Backtests flatter.** They use today's S&P 100 for the past (survivorship bias), and real fills differ from modeled ones. Passing the gate is a minimum bar, not a forecast. The paper and live scorecards are the real test.
-- **Gaps between reviews.** Positions are reviewed three times a day, but not overnight or between runs, so a stock can fall far in between. Same-day buys can't be sold until the next day. That is acceptable at $100.
+- **Gaps between reviews.** Stops are checked every 15 minutes during the session, but not overnight, so a stock can gap far below its stop at the open. Same-day buys can't be sold until the next day. That is acceptable at $100.
 - **Churn.** More runs mean more chances to trade on noise. The daily buy caps, the one-buy-per-symbol-per-day rule and the no-same-day-round-trip rule bound it. The report should call out any run whose decision reversed an earlier one.
 - **Cost.** Three Claude runs a day plus the report use more tokens. Each run should read only what changed since the last one (the scripts-for-repetitive-tasks rule applies).
 - **Market orders** can fill worse than the quote. The spread and timing checks limit this; S&P 100 stocks are highly liquid.

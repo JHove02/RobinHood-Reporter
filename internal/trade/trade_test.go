@@ -165,12 +165,28 @@ func writeProposal(t *testing.T, tr *Trader, p Proposal) {
 	}
 }
 
+// runAt is 5 minutes after run n's scheduled time on date.
+func runAt(date string, n int) time.Time {
+	at, _ := ScheduledRun(mustDate(date), n)
+	return at.Add(5 * time.Minute)
+}
+
 func TestPaperDay(t *testing.T) {
 	tr, f := newWorld(t)
 	ctx := context.Background()
-	f.now = at("2026-12-16", 9, 20)
 
-	c, _, err := tr.Scan(ctx, 1, false)
+	// Run 1 lists the signal but can't buy: buys happen at BuyRun.
+	f.now = runAt("2026-12-16", 1)
+	c1, _, err := tr.Scan(ctx, 1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c1.Signals) != 0 || len(c1.Filtered) != 1 || !strings.Contains(c1.Filtered[0].Reason, "only at run 3") {
+		t.Fatalf("run 1: candidates %+v, filtered %+v", c1.Signals, c1.Filtered)
+	}
+
+	f.now = runAt("2026-12-16", BuyRun)
+	c, _, err := tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,15 +199,15 @@ func TestPaperDay(t *testing.T) {
 	id := c.Signals[0].ID
 
 	// An incomplete proposal is rejected whole.
-	writeProposal(t, tr, Proposal{Date: "2026-12-16", Run: 1, NoTradeReason: "x"})
-	if _, err := tr.Run(ctx, 1); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "neither ordered nor skipped") {
+	writeProposal(t, tr, Proposal{Date: "2026-12-16", Run: BuyRun, NoTradeReason: "x"})
+	if _, err := tr.Run(ctx, BuyRun); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "neither ordered nor skipped") {
 		t.Fatalf("want invalid proposal, got %v", err)
 	}
 
-	writeProposal(t, tr, Proposal{Date: "2026-12-16", Run: 1, Orders: []Order{
+	writeProposal(t, tr, Proposal{Date: "2026-12-16", Run: BuyRun, Orders: []Order{
 		{Symbol: "AAA", Side: "buy", Dollars: 20, Strategy: "dip", SignalID: id, Thesis: "only candidate"},
 	}})
-	r, err := tr.Run(ctx, 1)
+	r, err := tr.Run(ctx, BuyRun)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,27 +218,23 @@ func TestPaperDay(t *testing.T) {
 	if fill.Price <= f.live["AAA"] || fill.Shares != floorTo(20/fill.Price, 6) || fill.Stop <= 0 || fill.MaxDays != 10 {
 		t.Fatalf("buy fill = %+v (want ask price, 6-decimal shares, stop, 10 days)", fill)
 	}
-	if _, err := tr.Run(ctx, 1); err == nil || !strings.Contains(err.Error(), "already placed") {
+	if _, err := tr.Run(ctx, BuyRun); err == nil || !strings.Contains(err.Error(), "already placed") {
 		t.Fatalf("second run: %v", err)
 	}
 
-	// Run 2 the same day: the position can't be sold (no same-day round trip),
-	// and AAA can't be bought again.
-	f.now = at("2026-12-16", 11, 50)
-	f.live["AAA"] *= 1.10
-	c2, _, err := tr.Scan(ctx, 2, false)
+	// Thursday: AAA bounces above its 5-day average. Run 1 doesn't sell (the
+	// exit signal is judged near the close); run 3 sells at the bid.
+	f.nextDay("2026-12-17", map[string]float64{"AAA": f.live["AAA"] * 1.08, "SPY": f.live["SPY"] * 1.005})
+	f.now = runAt("2026-12-17", 1)
+	c2, _, err := tr.Scan(ctx, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(c2.Sync.Sold) != 0 || len(c2.Positions) != 1 {
-		t.Fatalf("run 2 sold %+v, positions %+v", c2.Sync.Sold, c2.Positions)
+		t.Fatalf("run 1 sold %+v", c2.Sync.Sold)
 	}
-	f.live["AAA"] /= 1.10
-
-	// Thursday: AAA bounces above its 5-day average, so the dip exit sells it
-	// at run 1, at the bid. Proceeds settle Friday.
-	f.nextDay("2026-12-17", map[string]float64{"AAA": f.live["AAA"] * 1.08, "SPY": f.live["SPY"] * 1.005})
-	c3, _, err := tr.Scan(ctx, 1, false)
+	f.now = runAt("2026-12-17", BuyRun)
+	c3, _, err := tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,6 +244,9 @@ func TestPaperDay(t *testing.T) {
 	sold := c3.Sync.Sold[0]
 	if sold.Price >= f.live["AAA"] || sold.Shares != fill.Shares {
 		t.Fatalf("sell fill = %+v (want the bid, whole lot)", sold)
+	}
+	if len(c3.Signals) != 0 {
+		t.Fatalf("AAA was sold today; it can't be a candidate: %+v", c3.Signals)
 	}
 	led, _ := LoadLedger(tr.ledgerPath())
 	thu, _ := led.StateAt("2026-12-17")
@@ -256,8 +271,59 @@ func TestPaperDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Fills) != 1 || !strings.Contains(d.Markdown(), "| 1 | sell | AAA | dip |") {
+	if len(d.Fills) != 1 || !strings.Contains(d.Markdown(), "| 3 | sell | AAA | dip |") {
 		t.Fatalf("daily = %+v\n%s", d, d.Markdown())
+	}
+}
+
+func TestWatchStop(t *testing.T) {
+	tr, f := newWorld(t)
+	ctx := context.Background()
+
+	// Nothing held: watch makes no Robinhood call.
+	f.now = at("2026-12-16", 10, 0)
+	if r, err := tr.Watch(ctx); err != nil || r.Checked != 0 || len(f.calls) != 0 {
+		t.Fatalf("empty watch: %+v %v, calls %v", r, err, f.calls)
+	}
+
+	f.now = runAt("2026-12-16", BuyRun)
+	c, _, err := tr.Scan(ctx, BuyRun, false)
+	if err != nil || len(c.Signals) != 1 {
+		t.Fatalf("scan: %v %+v", err, c)
+	}
+	writeProposal(t, tr, Proposal{Date: "2026-12-16", Run: BuyRun, Orders: []Order{
+		{Symbol: "AAA", Side: "buy", Dollars: 25, Strategy: "dip", SignalID: c.Signals[0].ID, Thesis: "test"},
+	}})
+	r, err := tr.Run(ctx, BuyRun)
+	if err != nil || r.Decisions[0].Status != "filled" {
+		t.Fatalf("buy: %v %+v", err, r)
+	}
+	stop := r.Decisions[0].Fill.Stop
+
+	// Same day: never sold, even below the stop.
+	f.now = at("2026-12-16", 14, 40)
+	f.live["AAA"] = stop * 0.9
+	if r, err := tr.Watch(ctx); err != nil || r.Checked != 0 {
+		t.Fatalf("same-day watch: %+v %v", r, err)
+	}
+
+	// Next morning above the stop: kept. Then it falls through: sold at the bid.
+	f.nextDay("2026-12-17", map[string]float64{"AAA": stop * 1.02})
+	f.now = at("2026-12-17", 9, 0)
+	if r, err := tr.Watch(ctx); err != nil || len(r.Sold) != 0 || r.Checked != 1 {
+		t.Fatalf("above stop: %+v %v", r, err)
+	}
+	f.now = at("2026-12-17", 10, 15)
+	f.live["AAA"] = stop * 0.99
+	w, err := tr.Watch(ctx)
+	if err != nil || len(w.Sold) != 1 || w.Sold[0].Reason != "stop" || w.Sold[0].Run != WatchRun || w.Sold[0].Price >= f.live["AAA"] {
+		t.Fatalf("stop watch: %+v %v", w, err)
+	}
+
+	// Outside the session (first 15 minutes): skipped.
+	f.now = at("2026-12-17", 8, 40)
+	if _, err := tr.Watch(ctx); !errors.Is(err, ErrSkip) {
+		t.Fatalf("early watch: %v", err)
 	}
 }
 
@@ -265,22 +331,22 @@ func TestRunChecks(t *testing.T) {
 	tr, f := newWorld(t)
 	ctx := context.Background()
 
-	f.now = at("2026-12-16", 9, 40) // 25 minutes late
+	f.now = runAt("2026-12-16", 1).Add(20 * time.Minute) // 25 minutes late
 	if _, _, err := tr.Scan(ctx, 1, false); !errors.Is(err, ErrSkip) {
 		t.Fatalf("late run: %v", err)
 	}
-	f.now = at("2026-12-16", 9, 20)
+	f.now = runAt("2026-12-16", BuyRun)
 	if err := os.MkdirAll(tr.Dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(tr.Dir, "STOP"), []byte("test"), 0o644)
-	if _, _, err := tr.Scan(ctx, 1, false); !errors.Is(err, ErrHalted) {
+	if _, _, err := tr.Scan(ctx, BuyRun, false); !errors.Is(err, ErrHalted) {
 		t.Fatalf("kill switch: %v", err)
 	}
 	os.Remove(filepath.Join(tr.Dir, "STOP"))
 
 	f.report = map[string]string{"AAA": "2026-12-18"}
-	c, _, err := tr.Scan(ctx, 1, false)
+	c, _, err := tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,9 +355,9 @@ func TestRunChecks(t *testing.T) {
 	}
 	f.report = nil
 
-	f.now = at("2026-12-16", 9, 21)
+	f.now = runAt("2026-12-16", BuyRun).Add(time.Minute)
 	f.spread = 0.01
-	c, _, err = tr.Scan(ctx, 1, false)
+	c, _, err = tr.Scan(ctx, BuyRun, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +371,7 @@ func TestValidateBuyLimits(t *testing.T) {
 	q := Quote{Symbol: "AAA", Bid: 99.98, Ask: 100.02, State: "active", BidTime: now, AskTime: now}
 	cand := Candidate{ID: "sig"}
 	base := func() orderCtx {
-		return orderCtx{now: now, date: "2026-12-16", lim: Config{}.Limits(),
+		return orderCtx{now: now, date: "2026-12-16", run: BuyRun, lim: Config{}.Limits(),
 			st:   State{Settled: 100, SoldToday: map[string]bool{}},
 			live: map[string]Candidate{"sig": cand}, quotes: map[string]Quote{"AAA": q}}
 	}
@@ -333,6 +399,7 @@ func TestValidateBuyLimits(t *testing.T) {
 		}, "already holds 2"},
 		{"sold today", func(o *Order, x *orderCtx) { x.st.SoldToday["AAA"] = true }, "same-day"},
 		{"stale quote", func(o *Order, x *orderCtx) { x.now = now.Add(2 * time.Minute) }, "old"},
+		{"not the buy run", func(o *Order, x *orderCtx) { x.run = 1 }, "only at run 3"},
 	}
 	for _, c := range cases {
 		o, x := buy, base()
@@ -364,8 +431,9 @@ func TestClock(t *testing.T) {
 	if err := CheckWindow(at("2026-12-24", 9, 20), 1, half); err != nil {
 		t.Fatalf("run 1 on an early-close day: %v", err)
 	}
-	if err := CheckWindow(at("2026-12-16", 14, 36), 3, SessionFor(at("2026-12-16", 14, 36))); err == nil {
-		t.Fatal("run 3 at 2:36pm is more than 20 minutes late")
+	late := runAt("2026-12-16", 2).Add(16 * time.Minute)
+	if err := CheckWindow(late, 2, SessionFor(late)); err == nil {
+		t.Fatal("run 2 more than 20 minutes late must be missed")
 	}
 }
 

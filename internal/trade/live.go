@@ -68,9 +68,11 @@ type ExitOrder struct {
 	Exit strategy.Exit
 }
 
-// DueExits applies each open lot's strategy exits at the snapshot. Lots bought
-// today are never sold (no same-day round trips).
-func DueExits(st State, snap *Snapshot) ([]ExitOrder, []string) {
+// DueExits applies each open lot's strategy exits at the snapshot. With
+// closeRun false only stops fire; exit signals and time limits are judged on
+// the close, so they wait for BuyRun. Lots bought today are never sold (no
+// same-day round trips).
+func DueExits(st State, snap *Snapshot, closeRun bool) ([]ExitOrder, []string) {
 	var due []ExitOrder
 	var notes []string
 	for _, lot := range st.Open {
@@ -91,7 +93,7 @@ func DueExits(st State, snap *Snapshot) ([]ExitOrder, []string) {
 			EntryDay:   entry,
 			EntryPrice: lot.Price,
 		}
-		if e, ok := strategy.CheckExit(strat, snap.View, pos, snap.T); ok {
+		if e, ok := strategy.CheckExit(strat, snap.View, pos, snap.T); ok && (closeRun || e.Reason == "stop") {
 			due = append(due, ExitOrder{Lot: lot, Exit: e})
 		}
 	}
@@ -161,6 +163,8 @@ func ScanSignals(snap *Snapshot, st State, lim Limits, scores []Score, universe 
 			reason := ""
 			q, hasQ := snap.Quotes[sig.Symbol]
 			switch {
+			case run != BuyRun:
+				reason = fmt.Sprintf("buys happen only at run %d (%s CT)", BuyRun, RunTimes[BuyRun-1])
 			case !contains(lim.Strategies, name):
 				reason = "strategy not enabled for trading"
 			case off[name]:

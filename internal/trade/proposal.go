@@ -165,6 +165,9 @@ func validateBuy(o Order, x orderCtx) (Candidate, string) {
 	if x.lossStop {
 		return Candidate{}, fmt.Sprintf("loss stop: equity fell $%.0f below the start; new buys are off until the user resumes", LossStop)
 	}
+	if x.run != BuyRun {
+		return Candidate{}, fmt.Sprintf("buys happen only at run %d", BuyRun)
+	}
 	c, live := x.live[o.SignalID]
 	if !live {
 		if why, ok := x.filtered[o.SignalID]; ok {

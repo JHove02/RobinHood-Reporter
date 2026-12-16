@@ -73,6 +73,12 @@ func thanksgiving(y int) int {
 	return 1 + off + 21
 }
 
+// BuyRun is the only run that buys, and the only one where close-based exits
+// (exit signals, time limits) fire: the run nearest the close, where the
+// current price best stands in for the close the backtest acted on. Earlier
+// runs and trader watch apply stops only.
+const BuyRun = 3
+
 // ScheduledRun returns run n's start time on now's Central date.
 func ScheduledRun(now time.Time, n int) (time.Time, error) {
 	if n < 1 || n > len(RunTimes) {

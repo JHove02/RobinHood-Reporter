@@ -4,15 +4,15 @@ Agreed with the user on 2026-12-15. This is part of the [trading spec](trading-s
 
 ## Rules for every strategy
 
-- **Code finds the trade, Claude picks it.** At each run, `cmd/trader scan` evaluates every enabled strategy on the universe. It writes `trading/candidates/DATE/run-N.json`: each live signal with its strategy, symbol, the numbers that triggered it, and its stop, target and time limit. Claude chooses from that list or passes. Claude may skip a signal for a stated reason (news, concentration, a better candidate) but can never buy something without a live signal. The trader re-checks the signal when it validates the order and rejects it if the signal is gone.
-- **Exits are binding.** Each position keeps the strategy and exit levels it was bought with. The trader checks exits during every run's sync and sells by itself when a stop, time limit or exit signal fires. Claude may sell *earlier* with a stated reason (logged as a discretionary exit), but can't hold past a fired exit.
-  - Stops are checked at runs, not placed at Robinhood: stop orders take whole shares only, and the bot holds fractional shares. A gap between runs can therefore fill a stop well below its level.
+- **Code finds the trade, Claude picks it.** At run 3, `cmd/trader scan` evaluates every enabled strategy on the universe. It writes `trading/candidates/DATE/run-N.json`: each live signal with its strategy, symbol, the numbers that triggered it, and its stop, target and time limit. Claude chooses from that list or passes. Claude may skip a signal for a stated reason (news, concentration, a better candidate) but can never buy something without a live signal. The trader re-checks the signal when it validates the order and rejects it if the signal is gone.
+- **Exits are binding.** Each position keeps the strategy and exit levels it was bought with. The trader sells by itself when a stop, time limit or exit signal fires: stops are checked every 15 minutes by `trader watch` and at every run; exit signals and time limits, which are defined on the close, at run 3 (2:30pm CT). Claude may sell *earlier* with a stated reason (logged as a discretionary exit), but can't hold past a fired exit.
+  - Stops are checked by the trader, not placed at Robinhood: stop orders take whole shares only, and the bot holds fractional shares. A fast drop between checks, or an overnight gap, can therefore fill a stop well below its level.
   - A position bought today can't be sold until the next trading day (the no-same-day-round-trip rule). If its stop fires the same day, it sells at the next day's run 1.
 - **Market filter.** No new buys in any strategy while SPY closes below its 200-day simple moving average. Open positions still follow their own exits.
 - **Earnings blackout.** No new buys in a stock that reports earnings within the next 3 trading days.
 - **Allocation.** At most 2 open positions per strategy ($50 of the $100), so no single strategy takes the whole budget. Orders stay at most $25.
 - **Textbook parameters, not tuned ones.** Each strategy uses the published, commonly cited parameters below. Tuning parameters to fit the past makes a backtest look better than the future will be. A parameter change counts as a new strategy version and must pass the backtest gate again.
-- **Signals during market hours.** Strategies are defined on daily closes. During a run, the live price stands in for today's close (run 3, at 2:15pm CT, is closest to it). The paper record shows how much that approximation costs.
+- **Signals during market hours.** Strategies are defined on daily closes. During a run, the live price stands in for today's close (run 3, at 2:30pm CT, is closest to it, which is why only run 3 buys). The paper record shows how much that approximation costs.
 
 ## The strategies
 

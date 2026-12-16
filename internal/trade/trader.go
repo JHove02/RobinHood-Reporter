@@ -256,7 +256,7 @@ func (t *Trader) sync(led *Ledger, snap *Snapshot, run int) (*SyncResult, error)
 		return nil, err
 	}
 	res := &SyncResult{}
-	due, notes := DueExits(st, snap)
+	due, notes := DueExits(st, snap, run == BuyRun)
 	res.Notes = notes
 	for _, d := range due {
 		id := fmt.Sprintf("%s-run%d-sell-%s", date, run, d.Lot.Symbol)

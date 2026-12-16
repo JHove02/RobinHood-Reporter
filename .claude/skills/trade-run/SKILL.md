@@ -1,12 +1,14 @@
 ---
 name: trade-run
-description: One paper-trading decision run (sync exits, scan signals, choose, place on paper). Fired by the schedule at 9:15am, 11:45am and 2:15pm CT with the run number.
+description: One paper-trading decision run (sync exits, scan signals, choose, place on paper). Fired by the schedule at 9:15am, 11:45am and 2:30pm CT with the run number; only run 3 buys.
 disable-model-invocation: true
 ---
 
 # Trade run
 
 The argument is the run number: 1, 2 or 3. Run commands from the repo root. A run is valid for only 20 minutes after its scheduled time, so work quickly.
+
+**Runs 1 and 2 review positions only:** their candidates list is always empty (signals show as `filtered`), and the proposal is holds or early sells plus a `no_trade_reason` such as "buys happen at run 3". With no positions, write that proposal and run it without any news search. **Run 3 buys.** Stops are also checked every 15 minutes by `trader watch`, which runs without you.
 
 Phase 1 is **paper trading**: `cmd/trader` fills orders on paper at live quotes and never sends a real order. Go code owns every limit and every exit; you only choose among live signals and explain the choice.
 
