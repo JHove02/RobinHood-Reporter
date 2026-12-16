@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Daily report
 
-Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go owns every number; you own the explanations. Run all commands from the repo root.
+Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go owns every number; you own the explanations. Run all commands from the repo root. `go run` exits 1 for any failure and prints the real exit code as `exit status N` on the last line of stderr: the exit codes below refer to that line.
 
 ## Steps
 
@@ -37,6 +37,8 @@ Turn Go-generated report skeletons into finished, beginner-friendly recaps. Go o
    Check the RSI dates in `reports/<DATE>/raw/rsi_0.json`. If `begins_at` is earlier than the report date, Robinhood hasn't published that day's RSI yet: say in the tickers section which session the RSI column is from, and don't describe it as today's.
 
 5. **Write each section** by replacing its placeholder with prose that follows its guidance and the writing rules below. Leave the `changes` placeholder for step 7.
+
+   **Trades (paper).** Run `go run ./cmd/trader settle -date <DATE> -markdown`. Exit 4 means there's no session to settle; any other failure goes in the report as one line. Otherwise add a `## Trades (paper)` section just before the `changes` section: the printed block (account, trades, run decisions, positions, scorecards), then a short plain-English paragraph on what the bot did and why, naming the strategy and the idea behind each trade or skip (all numbers from the block). Before the first trade, one line saying no trade has been made and why (for example, the market filter is off) is enough. This section doesn't count toward the word limit.
 
 6. **Record the concept.** Append `{"date": "<DATE>", "concept": "<name>", "summary": "<one line>"}` to `reports/concepts.json`.
 

@@ -35,4 +35,5 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Ticker detail](./ticker.md): candlestick chart with 1M/3M/1Y ranges, the candle primer, key numbers, momentum, analysts, earnings.
 - [Search](./search.md): header and page search, exact-ticker redirect, no-match state.
 - [Reporter CLI](./reporter-cli.md): `check`, `call`, `missing`, `fetch` and their exit codes.
+- [Paper trader](./trader.md): preview, status, run windows, the kill switch, and the full paper day.
 - [Read-only guard hook](./guard-hook.md): rh-guard's allow, ask and deny decisions, failing closed.

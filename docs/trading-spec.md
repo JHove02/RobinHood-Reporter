@@ -1,6 +1,6 @@
 # Automated trading spec (draft)
 
-Draft started with the user on 2026-12-14. Nothing here is built, and nothing is unblocked. The read-only rule in `CLAUDE.md` and `internal/guard` stays in force until the user personally changes the guard files for Phase 2 (see "Guardrail changes").
+Draft started with the user on 2026-12-14. Phase 1 (paper trading) is built (2026-12-15; see "Phase 1 as built"); nothing is unblocked. The read-only rule in `CLAUDE.md` and `internal/guard` stays in force until the user personally changes the guard files for Phase 2 (see "Guardrail changes").
 
 ## Decisions
 
@@ -96,6 +96,25 @@ The ceilings live in `internal/trade/limits.go`, which agents may not edit (adde
 
 **Universe file.** `config/universe.json` is public data and is committed. It records the S&P 100 list and its as-of date. When membership changes (quarterly), an automated run may open a PR to update it, which the user merges. A position in a symbol that leaves the index can still be sold.
 
+## Phase 1 as built (2026-12-15)
+
+`internal/trade` and `cmd/trader` implement the paper loop; `.claude/skills/trade-run` is Claude's decision step. Choices made while building it:
+
+- **Live signals use the current price as today's close.** Each run builds the strategies' daily view from completed bars plus a provisional bar for today at the last trade price, so run 3 (2:15pm) is closest to the backtest, which acted at the close. Stops are checked against that price at each run, and the time limit counts today.
+- **Fresh data or no run.** If Robinhood hasn't published the last completed session's daily bar, the acting commands refuse (the preview still runs, with a note). The market counts as open only if SPY traded in the last 10 minutes.
+- **Fill model.** Buys fill at the ask, in shares rounded down to 6 decimals, costing exactly the dollars ordered. Sells sell the whole lot at the bid, proceeds rounded down to the cent. Proceeds settle the next weekday (T+1), and buys use settled cash only (holidays aren't counted, so settlement can be a day early around them).
+- **One lot per stock.** A held stock can't be bought again, which is stricter than the spec's limits.
+- **Signals Claude can't act on are listed as `filtered`, with the reason** (strategy full, earnings within 3 sessions, held, wide spread, daily limit), and need no skip entry. Candidates do.
+- **Earnings blackout** uses one `get_earnings_calendar` call for the universe, 14 days ahead.
+- **The ledger is the list of fills.** Cash, positions, closed trades and scorecards are recomputed from the fills every time, so the ledger always matches its fills; a fill that doesn't add up (a sell with no lot, negative cash) fails the check and nothing is saved.
+- **Each trade records SPY's price at entry and exit**, so the scorecards compare every strategy with SPY over the same holding periods.
+
+Not built yet:
+
+- **Scoring skipped signals** against what the rule would have done. Skips are recorded in the results files.
+- **The fractional-tradability check** needs `account_number` in `config/trading.local.json`, and the parser for `get_equity_tradability`'s response is unverified until it is called once. Until then the candidates file notes that it wasn't checked; all S&P 100 stocks are expected to be fractional.
+- **Protecting the new files:** the user adds `Edit(internal/trade/limits.go)`, `Edit(config/trading.local.json)` and `Edit(trading/ledger.json)` to `permissions.deny`, and a deny for `Bash(go run ./cmd/trader resume*)`.
+
 ## Phases
 
 ### Phase 1: paper trading (no Robinhood order tools)
@@ -129,15 +148,15 @@ Agents cannot make these changes: the files are edit-denied on purpose. The user
 - **New entries in `permissions.deny`:** `Edit(internal/trade/limits.go)`, `Edit(config/trading.local.json)`, `Edit(trading/ledger.json)`.
 - **CLAUDE.md:** replace "never trade" with the narrower rule: "only `cmd/trader` places orders, within `limits.go`; agents never call order tools directly or edit limits, ledger or guard files."
 
-## Layout (planned)
+## Layout
 
-- `internal/trade`: limits, validator, paper broker, real broker (Phase 2), ledger, reconciliation.
+- `internal/trade`: limits, clock, validator, paper fills, ledger, settle (built); real broker and reconciliation (Phase 2).
 - `internal/strategy`: the playbook (signals, exits, ranking), shared by the live scanner and the backtester.
-- `cmd/trader`: `sync`, `scan`, `run`, `settle`, `status`, `stop`, `resume` (resume is for the user only).
+- `cmd/trader`: `scan` (includes sync; `-preview` shows signals any time without acting), `sync`, `run`, `settle`, `status`, `stop`, `resume` (resume is for the user only). Exit codes are in its doc comment.
 - `cmd/backtest`: the backtest gate; results go into `docs/strategies.md`.
 - `trading/cache/`: daily bars, so backtests and scans don't refetch history.
 - `config/universe.json` (committed): S&P 100 symbols and their as-of date.
-- `trading/` (gitignored): `proposals/DATE/run-N.json`, `log/`, `ledger.json`, `STOP`.
+- `trading/` (gitignored): `candidates/`, `proposals/` and `results/` (each `DATE/run-N.json`), `daily/DATE.json`, `log/DATE.jsonl`, `ledger.json`, `STOP`, and `cache/live/` for the trader's bars.
 - `.claude/skills/trade-run/`: Claude's decision step for one run (sync, scan, choose from the candidates, write the proposal, run the trader). `/start-reporter` schedules it at the three run times alongside `/daily-report`, and it refuses to run outside its 20-minute window.
 - `verify-rh-reporter` gains a `trader` feature file (paper mode end to end).
 
