@@ -107,13 +107,14 @@ The ceilings live in `internal/trade/limits.go`, which agents may not edit (adde
 - **Signals Claude can't act on are listed as `filtered`, with the reason** (strategy full, earnings within 3 sessions, held, wide spread, daily limit), and need no skip entry. Candidates do.
 - **Earnings blackout** uses one `get_earnings_calendar` call for the universe, 14 days ahead.
 - **The ledger is the list of fills.** Cash, positions, closed trades and scorecards are recomputed from the fills every time, so the ledger always matches its fills; a fill that doesn't add up (a sell with no lot, negative cash) fails the check and nothing is saved.
+- **Fractional check.** With `account_number` in `config/trading.local.json` (added by the user 2026-12-15), each run calls `get_equity_tradability`. A stock is buyable only if `fractional_tradability` is `tradable`, it is `tradeable` and `active`, and no account-type entry is untradable.
 - **Each trade records SPY's price at entry and exit**, so the scorecards compare every strategy with SPY over the same holding periods.
+
+- **Protected files** (user, 2026-12-15): `permissions.deny` covers `internal/trade/limits.go`, `config/trading.local.json`, `trading/ledger.json` and `go run ./cmd/trader resume`.
 
 Not built yet:
 
 - **Scoring skipped signals** against what the rule would have done. Skips are recorded in the results files.
-- **The fractional-tradability check** needs `account_number` in `config/trading.local.json`, and the parser for `get_equity_tradability`'s response is unverified until it is called once. Until then the candidates file notes that it wasn't checked; all S&P 100 stocks are expected to be fractional.
-- **Protecting the new files:** the user adds `Edit(internal/trade/limits.go)`, `Edit(config/trading.local.json)` and `Edit(trading/ledger.json)` to `permissions.deny`, and a deny for `Bash(go run ./cmd/trader resume*)`.
 
 ## Phases
 

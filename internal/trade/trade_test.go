@@ -413,3 +413,19 @@ func TestNoOrderTools(t *testing.T) {
 		}
 	}
 }
+
+func TestParseFractional(t *testing.T) {
+	// Shape recorded from get_equity_tradability on 2026-12-15.
+	raw := []byte(`{"data":{"results":[
+		{"account_type_tradabilities":[{"account_type":"individual","account_type_tradability":"tradable"}],"fractional_tradability":"tradable","state":"active","symbol":"AAA","tradeable":true},
+		{"account_type_tradabilities":[{"account_type":"individual","account_type_tradability":"tradable"}],"fractional_tradability":"untradable","state":"active","symbol":"BBB","tradeable":true},
+		{"account_type_tradabilities":[{"account_type":"individual","account_type_tradability":"untradable"}],"fractional_tradability":"tradable","state":"active","symbol":"CCC","tradeable":true},
+		{"account_type_tradabilities":[],"fractional_tradability":"tradable","state":"inactive","symbol":"DDD","tradeable":true}]}}`)
+	got, err := parseFractional(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got["AAA"] || got["BBB"] || got["CCC"] || got["DDD"] {
+		t.Fatalf("fractional = %v", got)
+	}
+}

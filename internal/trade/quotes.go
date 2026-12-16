@@ -173,13 +173,23 @@ func FetchFractional(ctx context.Context, c market.Caller, account string, symbo
 	return out, nil
 }
 
-// parseFractional reads tradability results. The response shape is not yet
-// recorded in docs/mcp-research.md, so it accepts the likely field names and
-// treats anything it can't read as not fractional (the safe side).
+// parseFractional reads tradability results. A symbol counts as fractional
+// only if fractional_tradability is "tradable", it is tradeable and active,
+// and no account-type entry says "untradable" (Robinhood's guide: any
+// untradable flag overrides the rest). Fractional orders are regular-hours
+// only, which is when the trader acts.
 func parseFractional(raw []byte) (map[string]bool, error) {
 	var resp struct {
 		Data struct {
-			Results []map[string]any `json:"results"`
+			Results []struct {
+				Symbol     string `json:"symbol"`
+				Fractional string `json:"fractional_tradability"`
+				Tradeable  bool   `json:"tradeable"`
+				State      string `json:"state"`
+				ByAccount  []struct {
+					Tradability string `json:"account_type_tradability"`
+				} `json:"account_type_tradabilities"`
+			} `json:"results"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil {
@@ -187,27 +197,13 @@ func parseFractional(raw []byte) (map[string]bool, error) {
 	}
 	out := map[string]bool{}
 	for _, r := range resp.Data.Results {
-		sym, _ := r["symbol"].(string)
-		if sym == "" {
-			continue
-		}
-		out[sym] = truthy(r["fractional_tradability"]) || truthy(r["fractional"]) || truthy(r["is_fractional_tradable"])
-	}
-	return out, nil
-}
-
-func truthy(v any) bool {
-	switch x := v.(type) {
-	case bool:
-		return x
-	case string:
-		return x == "tradable" || x == "true"
-	case map[string]any:
-		for _, k := range []string{"regular_hours", "regular", "tradable", "eligible"} {
-			if truthy(x[k]) {
-				return true
+		ok := r.Fractional == "tradable" && r.Tradeable && r.State == "active"
+		for _, a := range r.ByAccount {
+			if a.Tradability != "tradable" {
+				ok = false
 			}
 		}
+		out[r.Symbol] = ok
 	}
-	return false
+	return out, nil
 }
