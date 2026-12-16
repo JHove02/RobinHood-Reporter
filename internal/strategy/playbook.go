@@ -2,7 +2,6 @@ package strategy
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"time"
 )
@@ -184,83 +183,4 @@ func (m Momentum) SignalExit(v *View, p Position, t int) (Exit, bool) {
 		return Exit{}, false
 	}
 	return Exit{Reason: "signal", Price: b.Close, Why: "no longer ranked"}, true
-}
-
-// PEAD is post-earnings announcement drift (Ball and Brown; Bernard and Thomas).
-//
-//	Buy:  at the gap day's close, after a report where actual EPS > estimate,
-//	      the gap day opened >= 2% above the prior close and closed above its
-//	      open. The gap day is the report date ("am") or the next session ("pm").
-//	      Rank: EPS surprise.
-//	Sell: after 20 sessions, or a close below the gap day's low.
-type PEAD struct{}
-
-func (PEAD) Name() string { return "pead" }
-func (PEAD) Concept() string {
-	return "Post-earnings drift: after a clear earnings beat, prices tend to keep drifting the same way for weeks."
-}
-
-// GapDay returns the session index of a report's first reaction day, or -1.
-func GapDay(v *View, date, timing string) int {
-	i := v.Index(date)
-	switch timing {
-	case "am":
-	case "pm":
-		if i < len(v.Dates) && v.Dates[i] == date {
-			i++
-		}
-	default:
-		return -1
-	}
-	if i >= len(v.Dates) {
-		return -1
-	}
-	return i
-}
-
-func (p PEAD) Entries(v *View, t int) []Signal {
-	var out []Signal
-	for _, sym := range v.Symbols {
-		for _, e := range v.Earnings[sym] {
-			if !e.HasActual || !e.HasEst || e.Actual <= e.Estimate || GapDay(v, e.Date, e.Timing) != t {
-				continue
-			}
-			b, has := v.Bar(sym, t)
-			prev, hasPrev := v.Bar(sym, t-1)
-			if !has || !hasPrev || b.Open < prev.Close*1.02 || b.Close <= b.Open {
-				continue
-			}
-			surprise := (e.Actual - e.Estimate) / math.Max(math.Abs(e.Estimate), 0.01)
-			sig := newSignal(p, v, sym, t, b.Close)
-			sig.Score = surprise
-			sig.MaxDays = 20
-			sig.Ref = b.Low
-			sig.Why = fmt.Sprintf("EPS %.2f vs estimate %.2f (%+.0f%%); opened %+.1f%% and held the gain",
-				e.Actual, e.Estimate, surprise*100, (b.Open/prev.Close-1)*100)
-			out = append(out, sig)
-		}
-	}
-	return out
-}
-
-func (PEAD) SignalExit(v *View, p Position, t int) (Exit, bool) {
-	b, _ := v.Bar(p.Symbol, t)
-	if p.Ref > 0 && b.Close < p.Ref {
-		return Exit{Reason: "signal", Price: b.Close, Why: fmt.Sprintf("close %.2f below gap-day low %.2f", b.Close, p.Ref)}, true
-	}
-	return Exit{}, false
-}
-
-// DataStart is the first reported earnings date in the data: the strategy
-// can't be tested before it.
-func (PEAD) DataStart(v *View) string {
-	first := ""
-	for _, es := range v.Earnings {
-		for _, e := range es {
-			if e.HasActual && (first == "" || e.Date < first) {
-				first = e.Date
-			}
-		}
-	}
-	return first
 }

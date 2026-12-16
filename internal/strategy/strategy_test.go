@@ -164,10 +164,10 @@ func TestTimeLimit(t *testing.T) {
 	n := 30
 	v := bullView(n, map[string][]float64{"AAA": rising(n, 100, 0)})
 	p := Position{Signal: Signal{Symbol: "AAA", MaxDays: 3}, EntryDay: 10, EntryPrice: 100}
-	if _, ok := CheckExit(PEAD{}, v, p, 12); ok {
+	if _, ok := CheckExit(Breakout{}, v, p, 12); ok {
 		t.Fatal("time exit too early")
 	}
-	if e, ok := CheckExit(PEAD{}, v, p, 13); !ok || e.Reason != "time" {
+	if e, ok := CheckExit(Breakout{}, v, p, 13); !ok || e.Reason != "time" {
 		t.Fatalf("want time exit after 3 sessions, got %+v", e)
 	}
 }
@@ -212,48 +212,5 @@ func TestMomentumWeeklyRanking(t *testing.T) {
 	sig := Scan(Momentum{}, v, t0)
 	if len(sig) != 3 || sig[0].Symbol != "AAA" || !sig[0].Primary || !sig[1].Primary || sig[2].Primary {
 		t.Fatalf("want AAA, BBB primary then CCC (DDD negative), got %+v", sig)
-	}
-}
-
-func TestPEADGapDay(t *testing.T) {
-	d := sessions(30)
-	v := NewView(map[string][]market.Bar{Benchmark: mkBars(d, rising(30, 100, 0))}, nil)
-	if g := GapDay(v, d[10], "am"); g != 10 {
-		t.Fatalf("am report reacts the same day, got %d", g)
-	}
-	if g := GapDay(v, d[10], "pm"); g != 11 {
-		t.Fatalf("pm report reacts the next session, got %d", g)
-	}
-	if g := GapDay(v, "2020-01-04", "am"); v.Dates[g] != "2020-01-06" { // a Saturday
-		t.Fatalf("weekend report reacts next session, got %s", v.Dates[g])
-	}
-	if g := GapDay(v, d[10], ""); g != -1 {
-		t.Fatal("unknown timing must not trade")
-	}
-}
-
-func TestPEADEntry(t *testing.T) {
-	n := 260
-	d := sessions(n)
-	c := rising(n, 100, 0)
-	bars := mkBars(d, c)
-	bars[250] = market.Bar{Date: d[250], Open: 103, High: 106, Low: 102.5, Close: 105} // +3% gap that held
-	bars[251] = market.Bar{Date: d[251], Open: 105, High: 105, Low: 101, Close: 102}   // closes below gap-day low
-	all := map[string][]market.Bar{Benchmark: mkBars(d, rising(n, 100, 0.1)), "AAA": bars, "BBB": bars}
-	earn := map[string][]market.Earnings{
-		"AAA": {{Date: d[249], Timing: "pm", Estimate: 1, Actual: 1.2, HasActual: true, HasEst: true}},
-		"BBB": {{Date: d[249], Timing: "pm", Estimate: 1, Actual: 0.9, HasActual: true, HasEst: true}}, // a miss
-	}
-	v := NewView(all, earn)
-	sig := Scan(PEAD{}, v, 250)
-	if len(sig) != 1 || sig[0].Symbol != "AAA" || sig[0].Ref != 102.5 || sig[0].MaxDays != 20 {
-		t.Fatalf("pead signal = %+v", sig)
-	}
-	p := Position{Signal: sig[0], EntryDay: 250, EntryPrice: 105}
-	if e, ok := CheckExit(PEAD{}, v, p, 251); !ok || e.Reason != "signal" {
-		t.Fatalf("want exit on a close below the gap-day low, got %+v", e)
-	}
-	if got := (PEAD{}).DataStart(v); got != d[249] {
-		t.Fatalf("data start = %s", got)
 	}
 }

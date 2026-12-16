@@ -1,10 +1,10 @@
 // Command backtest runs the backtest gate from docs/strategies.md.
 //
-//	go run ./cmd/backtest [-strategy all|dip|breakout|momentum|pead] [-from 2010-01-01] [-to DATE]
+//	go run ./cmd/backtest [-strategy all|dip|breakout|momentum] [-from 2010-01-01] [-to DATE]
 //	                      [-refresh] [-offline] [-markdown] [-trades]
 //
 // Data (split-adjusted daily bars for config/universe.json plus
-// SPY, and earnings history) is fetched through the guarded MCP client with
+// SPY) is fetched through the guarded MCP client with
 // market-data tools only, and cached in trading/cache (12 hours; -refresh
 // refetches). Results are printed and saved to trading/backtests/.
 //
@@ -109,16 +109,7 @@ func run() int {
 	if len(missing) > 0 {
 		fmt.Fprintf(os.Stderr, "note: no price data for %s; left out\n", strings.Join(missing, ", "))
 	}
-	var earnings map[string][]market.Earnings
-	for _, s := range strats {
-		if _, ok := s.(strategy.Starter); ok {
-			if earnings, err = store.Earnings(ctx, u.Symbols); err != nil {
-				return fail(err)
-			}
-			break
-		}
-	}
-	v := strategy.NewView(bars, earnings)
+	v := strategy.NewView(bars, nil)
 
 	cfg := backtest.Defaults()
 	cfg.From, cfg.To = *from, *to

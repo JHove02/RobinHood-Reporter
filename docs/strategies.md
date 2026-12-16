@@ -9,12 +9,12 @@ Agreed with the user on 2026-12-15. This is part of the [trading spec](trading-s
   - Stops are checked at runs, not placed at Robinhood: stop orders take whole shares only, and the bot holds fractional shares. A gap between runs can therefore fill a stop well below its level.
   - A position bought today can't be sold until the next trading day (the no-same-day-round-trip rule). If its stop fires the same day, it sells at the next day's run 1.
 - **Market filter.** No new buys in any strategy while SPY closes below its 200-day simple moving average. Open positions still follow their own exits.
-- **Earnings blackout.** No new buys in a stock that reports earnings within the next 3 trading days, except in the post-earnings strategy, which trades after the report.
+- **Earnings blackout.** No new buys in a stock that reports earnings within the next 3 trading days.
 - **Allocation.** At most 2 open positions per strategy ($50 of the $100), so no single strategy takes the whole budget. Orders stay at most $25.
 - **Textbook parameters, not tuned ones.** Each strategy uses the published, commonly cited parameters below. Tuning parameters to fit the past makes a backtest look better than the future will be. A parameter change counts as a new strategy version and must pass the backtest gate again.
 - **Signals during market hours.** Strategies are defined on daily closes. During a run, the live price stands in for today's close (run 3, at 2:15pm CT, is closest to it). The paper record shows how much that approximation costs.
 
-## The four strategies
+## The strategies
 
 Parameters are in trading days. RSI, SMA and ATR come from `get_equity_technical_indicators` or are computed from split-adjusted daily bars (`get_equity_historicals`).
 
@@ -100,42 +100,24 @@ Backtest 2026-12-15 (code 604c31e), 2010-01-04 to 2026-12-14: **Failed** the gat
 - ok: from 2018-06-21: expectancy +20.15% over 119 trades
 - FAIL: sleeve worst drop 34.6% is deeper than SPY's 34.1%
 
-**Status: failed, disabled.** Its only failure is the drawdown rule: a 34.6% worst drop against SPY's 34.1%. Its returns look spectacular (+17.4% a year), but they are the most inflated by survivorship bias: its three best trades are TSLA, SNDK and PLTR. Per the rules, its parameters are not tuned to make it pass. The user decides whether to keep it disabled, or to change the gate or the strategy (a new version that must pass again).
+**Status: enabled by user override (2026-12-15).** It failed only the drawdown rule: a 34.6% worst drop against SPY's 34.1%. The user kept it for its returns, noting that positions aren't held forever and have a stop. Its rules are unchanged: the 15% stop and the weekly top-10 check already provide both.
 
-### 4. Post-earnings drift (`pead`)
+Robustness check (same rules, cached data, 2026-12-15). Survivorship bias inflates momentum most: its three best trades are TSLA, SNDK and PLTR. Re-running without its biggest winners:
 
-- **Concept:** post-earnings announcement drift. After a clear earnings beat, prices tend to keep drifting in the same direction for weeks.
-- **Buy:** the session after a report (by the gap day's close) where:
-  - actual EPS > estimate;
-  - the gap day opened ≥ 2% above the prior close;
-  - the gap day closed above its open (the gain held).
-- **Sell:** after 20 days, or if the price closes below the gap day's low.
-- **Source:** Ball and Brown (1968), Bernard and Thomas (1989).
-- **Gate exception (user, 2026-12-15):** `get_earnings_results` returns only the trailing 8 quarters, so this strategy is backtested on the roughly 2 years available (about 700 S&P 100 reports) instead of from 2010.
-  - The other criteria still apply: at least 100 trades, positive expectancy after slippage, and a worst drop no deeper than SPY's.
-  - The two-halves check uses each year of the 2 years.
-  - It is enabled only after the user reviews those results and signs off in this file.
-  - Its live scorecard is watched more closely: the report flags it as "short backtest" until it has 20 closed trades.
+| Universe | Sleeve per year | Worst drop | Expectancy before / from 2018-06-21 |
+|---|---|---|---|
+| Full S&P 100 | +17.4% | 34.6% | +14.9% / +20.2% |
+| Without TSLA, SNDK, PLTR | +13.1% | 34.6% | +14.7% / +4.5% |
+| Also without NVDA, AVGO | +12.3% | 34.6% | +12.3% / +3.1% |
+| Buy-and-hold SPY | +11.3% | 34.1% | |
 
-#### Backtest result
+It still beats SPY without its biggest winners, but by little. Its drops are as deep as the market's, and the more recent half is much weaker. Expect market-like swings. Its live scorecard decides whether it stays: the 20-trade automatic switch-off applies as usual.
 
-Backtest 2026-12-15 (code 604c31e), 2025-04-11 to 2026-12-14: **Failed** the gate.
+## Retired strategies
 
-| Test | Trades | Win rate | Avg win | Avg loss | Expectancy | Total return | Worst drop |
-|---|---|---|---|---|---|---|---|
-| Signal (every signal) | 93 | 39% | +9.23% | -4.30% | +0.94% | | |
-| Before 2026-02-12 | 38 | 42% | | | +0.12% | | |
-| From 2026-02-12 | 55 | 36% | | | +1.50% | | |
-| Sleeve ($50, 2 x $25) | 34 | 29% | +6.23% | -4.17% | -1.11% | -16.00% | 23.1% |
-| Buy-and-hold SPY | | | | | | +30.62% | 11.5% |
+### Post-earnings drift (`pead`), retired 2026-12-15
 
-- FAIL: 93 trades, need at least 100
-- ok: expectancy +0.94% per trade after slippage
-- ok: before 2026-02-12: expectancy +0.12% over 38 trades
-- ok: from 2026-02-12: expectancy +1.50% over 55 trades
-- FAIL: sleeve worst drop 23.1% is deeper than SPY's 11.5%
-
-**Status: failed, disabled.** On the 2 years of earnings data it found 93 trades (under 100), and its sleeve lost 16% while SPY rose 31%. The sign-off exception doesn't apply to a failing result.
+Buy after an earnings beat where the stock opened 2%+ higher and held the gain; sell after 20 days or on a close below the gap day's low (Ball and Brown 1968; Bernard and Thomas 1989). Robinhood's earnings history covers only 8 quarters, so it was tested on about 2 years. On 2025-04-11 to 2026-12-14 (code 604c31e) it failed the gate: 93 trades (under 100), and its $50 sleeve lost 16.0% with a 23.1% worst drop, while SPY rose 30.6% with an 11.5% worst drop. The user ruled it out, and its code was removed. Reviving it would need a new proposal through the usual PR process.
 
 ## How "good" is decided
 
@@ -155,7 +137,7 @@ A strategy may trade (paper or real) only if all of these hold:
 - positive expectancy in both halves of the period separately, so one lucky stretch can't carry it;
 - the sleeve's worst drop is no deeper than SPY's over the same period.
 
-The gate does **not** require beating SPY's return. Results are written under each strategy with the date and the code version; `trading/backtests/` keeps the full output.
+The gate does **not** require beating SPY's return. The user may override a gate failure; the override, its reason, and the evidence are recorded under the strategy (momentum, 2026-12-15). Results are written under each strategy with the date and the code version; `trading/backtests/` keeps the full output.
 
 Caveat: using today's S&P 100 list for the past is *survivorship bias*: it leaves out companies that fell out of the index and includes ones that are in it *because* they soared (TSLA, PLTR, SNDK). That flatters every long strategy, most of all momentum and breakout, whose biggest backtest winners are exactly those stocks. The gate is a minimum bar, not a forecast.
 

@@ -105,11 +105,6 @@ const MinTrades = 100
 // Run backtests strat on v.
 func Run(strat strategy.Strategy, v *strategy.View, cfg Config) (*Result, error) {
 	from := cfg.From
-	if st, ok := strat.(strategy.Starter); ok {
-		if d := st.DataStart(v); d > from {
-			from = d
-		}
-	}
 	t0 := v.Index(from)
 	t1 := len(v.Dates) - 1
 	if cfg.To != "" {

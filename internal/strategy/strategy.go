@@ -20,7 +20,6 @@ type Signal struct {
 	Score    float64 `json:"score"`              // higher ranks first
 	Stop     float64 `json:"stop,omitempty"`     // sell if price falls to this; 0 = none
 	MaxDays  int     `json:"max_days,omitempty"` // sell after this many sessions; 0 = none
-	Ref      float64 `json:"ref,omitempty"`      // strategy-specific level (pead: gap-day low)
 	Primary  bool    `json:"primary"`            // a standalone buy signal (momentum: top 2 only)
 	Why      string  `json:"why"`                // the numbers behind it, in words
 }
@@ -51,14 +50,8 @@ type Strategy interface {
 	SignalExit(v *View, p Position, t int) (Exit, bool)
 }
 
-// Starter is implemented by strategies whose data begins later than the
-// requested backtest start (pead: earnings history).
-type Starter interface {
-	DataStart(v *View) string
-}
-
 // All returns the playbook, in docs/strategies.md order.
-func All() []Strategy { return []Strategy{Dip{}, Breakout{}, Momentum{}, PEAD{}} }
+func All() []Strategy { return []Strategy{Dip{}, Breakout{}, Momentum{}} }
 
 // ByName finds a strategy.
 func ByName(name string) (Strategy, error) {
