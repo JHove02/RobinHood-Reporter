@@ -1,11 +1,11 @@
 # Bot (orchestrator)
 
-`bot` is the one command that runs everything: it serves the dashboard, writes the daily report (3:35pm CT and catch-up at startup), and runs the paper trader's runs and 15-minute stop-loss watch. It starts Claude headless only when there is a report to write or a trade decision to make.
+`bot` is the one command that runs every scheduled job: it writes the daily report (3:35pm CT and catch-up at startup), and runs the paper trader's runs and 15-minute stop-loss watch. It starts Claude headless only when there is a report to write or a trade decision to make.
 
 ## Sub-features
 
-- `bot-start` serves the dashboard on 127.0.0.1:8765, checks the Robinhood login, and prints the schedule.
-- `bot-single` refuses to start a second copy (the port is the lock).
+- `bot-start` checks the Robinhood login and prints the schedule. It doesn't serve the dashboard.
+- `bot-single` refuses to start a second copy (listening on 127.0.0.1:8766 is the lock).
 - `bot-schedule` prints the next trade runs and reports.
 - `bot-once` runs one job now; outside its window a trade run logs `skipped:` and starts no Claude.
 - `bot-decides` starts Claude only with candidates or positions, proven by `TestTradeRunCallsClaudeOnlyWithADecision`.
@@ -18,10 +18,10 @@
 
 Preconditions:
 
-- No bot or dashboard is running on port 8765 (`v http` on it fails). Live steps need a valid login (`v doctor` not exiting 3).
+- No bot is running (port 8766 free). Live steps need a valid login (`v doctor` not exiting 3).
 
-- **Start.** Build it (`go build -o <run>/bot.exe ./cmd/bot`), start it in the background from the repo root, wait for `Robinhood connection ok` in its output, then `v http http://127.0.0.1:8765/`: HTTP 200. Stop it by its process id afterwards.
-- **Single instance.** While it runs, start a second copy: exit 1 with `127.0.0.1:8765 is in use`.
+- **Start.** Build it (`go build -o <run>/bot.exe ./cmd/bot`), start it in the background from the repo root, wait for `Robinhood connection ok` in its output. Stop it by its process id afterwards.
+- **Single instance.** While it runs, start a second copy: exit 1 with `the bot is already running`.
 - **Schedule.** `go run ./cmd/bot schedule`: a stop-loss line, then up to 8 `trade-N` / `report` lines with Central times.
 - **Once.** Outside 9:15-9:35am CT: `go run ./cmd/bot once trade-1`. The log line says `skipped: run 1 ... missed`, and no new file appears in `trading/log/claude/`.
 - **Decides.** `go test ./internal/bot/ -v`. All pass.

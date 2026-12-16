@@ -1,9 +1,9 @@
-// Command bot is the one command that runs everything: the dashboard, the
-// paper trader's runs and stop-loss watch, and the daily report. Leave it
-// running (or install it to start at logon).
+// Command bot is the one command that runs every scheduled job: the paper
+// trader's runs and stop-loss watch, and the daily report. Leave it running
+// (or install it to start at logon). The dashboard is separate: run
+// go run ./cmd/dashboard when you want it.
 //
 //	go run ./cmd/bot                 run everything until Ctrl+C
-//	go run ./cmd/bot -no-dashboard   the same, without the web dashboard
 //	go run ./cmd/bot schedule        print the next scheduled jobs
 //	go run ./cmd/bot once JOB        run one job now: watch, trade-1, trade-2, trade-3, report
 //	go run ./cmd/bot install         start the bot at logon (Windows Task Scheduler), hidden
@@ -29,7 +29,6 @@ import (
 	"io"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -38,9 +37,7 @@ import (
 	"time"
 
 	"github.com/JHove02/robinhood-reporter/internal/bot"
-	"github.com/JHove02/robinhood-reporter/internal/dashboard"
 	"github.com/JHove02/robinhood-reporter/internal/market"
-	"github.com/JHove02/robinhood-reporter/internal/report"
 	"github.com/JHove02/robinhood-reporter/internal/rhauth"
 	"github.com/JHove02/robinhood-reporter/internal/rhmcp"
 	"github.com/JHove02/robinhood-reporter/internal/trade"
@@ -49,20 +46,18 @@ import (
 const (
 	taskName    = "RobinHood-Reporter bot"
 	oldTaskName = "RobinHood-Reporter trader watch"
-	addr        = "127.0.0.1:8765"
-	lockAddr    = "127.0.0.1:8766" // single-instance lock when the dashboard is off
+	lockAddr    = "127.0.0.1:8766" // listening here is the single-instance lock
 )
 
 func main() {
-	noDash := flag.Bool("no-dashboard", false, "don't serve the dashboard")
 	flag.Parse()
-	if err := run(flag.Args(), *noDash); err != nil {
+	if err := run(flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, noDash bool) error {
+func run(args []string) error {
 	if err := os.MkdirAll(filepath.Join("trading", "log"), 0o755); err != nil {
 		return err
 	}
@@ -123,33 +118,12 @@ func run(args []string, noDash bool) error {
 		return fmt.Errorf("unknown command %q", cmd)
 	}
 
-	// The listener doubles as the single-instance lock.
-	lnAddr := addr
-	if noDash {
-		lnAddr = lockAddr
-	}
-	ln, err := net.Listen("tcp", lnAddr)
+	// The listener is the single-instance lock.
+	ln, err := net.Listen("tcp", lockAddr)
 	if err != nil {
-		return fmt.Errorf("%s is in use: is the bot (or the dashboard) already running? %w", lnAddr, err)
+		return fmt.Errorf("the bot is already running (%s is in use): %w", lockAddr, err)
 	}
 	defer ln.Close()
-	if !noDash {
-		var watch []string
-		if w, err := report.LoadWatchlist(filepath.Join("config", "watchlist.local.json")); err == nil {
-			watch = w
-		}
-		s, err := dashboard.New(addr, "reports", watch)
-		if err != nil {
-			return err
-		}
-		srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
-		go func() {
-			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				logger.Printf("dashboard stopped: %v", err)
-			}
-		}()
-		logger.Printf("dashboard: http://%s", addr)
-	}
 	logger.Printf("bot started (Ctrl+C to stop)")
 	printSchedule(logger.Printf)
 	b.Run(ctx)

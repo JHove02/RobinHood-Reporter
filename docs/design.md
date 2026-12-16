@@ -9,7 +9,6 @@ A daily, educational recap of the US market after the close, for an owner who is
 ## Run model
 
 - One command, `go run ./cmd/bot` (user decision, 2026-12-15; it replaced the always-open Claude Code session and `/start-reporter`). The bot is a Go process that:
-  - serves the dashboard;
   - at startup, checks the Robinhood login and catches up missed reports (PC off or asleep);
   - writes the report at 3:35pm CT on weekdays (market closes 3:00pm CT), then deletes old reports;
   - runs the paper trader (see `trading-spec.md`).

@@ -6,7 +6,7 @@ Agreed with the user on 2026-12-06. A local web dashboard that pairs each day's 
 
 - `go run ./cmd/dashboard`, on demand, serving `http://127.0.0.1:8765`.
 - Listens on loopback only and rejects requests whose `Host` is not `127.0.0.1:8765` or `localhost:8765` (blocks DNS rebinding).
-- Served by the bot (`go run ./cmd/bot`, user decision 2026-12-15; previously started separately). `go run ./cmd/dashboard` still runs it alone, but not while the bot is running (same port).
+- Standalone: `go run ./cmd/dashboard`, run when needed and stopped after (user decisions 2026-12-06 and 2026-12-15). The bot never starts it.
 
 ## Pages
 

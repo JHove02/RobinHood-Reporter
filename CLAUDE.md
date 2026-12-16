@@ -29,12 +29,12 @@ This project must never place, review, cancel, or approve an order, exercise an 
 - Backtest: `go run ./cmd/backtest [-strategy NAME] [-markdown] [-offline] [-refresh]` runs the strategy gate from `docs/strategies.md` (exit 6 = a strategy failed the gate). Market data is cached in `trading/cache` for 12 hours.
 - Paper trader: `go run ./cmd/trader <scan|sync|run|watch|settle|status|stop>` (see the doc comment in `cmd/trader/main.go`). `scan -preview` shows today's signals at any time without acting. Only run 3 buys; the bot runs `watch` (stops only, no Claude) every 15 minutes. Never run `resume`: it is for the user.
 - Report check: `go run ./cmd/reporter check-report -date D` (exit 0 = no placeholders left).
-- Dashboard: served by the bot; alone: `go run ./cmd/dashboard`, then open http://127.0.0.1:8765. Loopback only; reads saved reports plus live market data through `rhmcp`. Spec: `docs/dashboard-spec.md`.
+- Dashboard: `go run ./cmd/dashboard` (standalone; the bot never starts it), then open http://127.0.0.1:8765. Loopback only; reads saved reports plus live market data through `rhmcp`. Spec: `docs/dashboard-spec.md`.
 - The environment is Windows; `make` and `jq` are not installed.
 
 ## Running the reporter
 
-- `go run ./cmd/bot` runs everything: the dashboard, the report (3:35pm CT, plus catch-up at startup), the paper trader's runs and its 15-minute stop-loss watch. It starts Claude headless (`claude -p "/daily-report"`, `/trade-run N`) only when there's something to write or decide, with the allowlists in `internal/bot/claude.go`. `go run ./cmd/bot install` starts it at logon; `schedule` lists the jobs; `once JOB` runs one now. Logs: `trading/log/bot.log` and `trading/log/claude/`.
+- `go run ./cmd/bot` runs every scheduled job: the report (3:35pm CT, plus catch-up at startup), the paper trader's runs and its 15-minute stop-loss watch. It starts Claude headless (`claude -p "/daily-report"`, `/trade-run N`) only when there's something to write or decide, with the allowlists in `internal/bot/claude.go`. `go run ./cmd/bot install` starts it at logon; `schedule` lists the jobs; `once JOB` runs one now. Logs: `trading/log/bot.log` and `trading/log/claude/`.
 - Design and decisions: `docs/design.md`.
 
 ## Layout
