@@ -209,6 +209,72 @@ func TestFetchNotesStaleRSI(t *testing.T) {
 	}
 }
 
+// rolledCaller replays the live fixtures as they look late on the session's
+// evening (seen 2026-12-15, 8:31pm ET): every quote's previous_close has
+// rolled forward to the session's own close. Daily bars carry the real prior
+// close.
+type rolledCaller struct {
+	*fakeCaller
+	quotes map[string][2]string // symbol -> {prior close, session close}
+}
+
+func (c *rolledCaller) Call(ctx context.Context, tool string, args map[string]any) (json.RawMessage, error) {
+	syms, _ := args["symbols"].([]string)
+	if tool == "get_equity_historicals" && !slices.Equal(syms, []string{"SPY"}) {
+		type bar struct {
+			BeginsAt   string `json:"begins_at"`
+			ClosePrice string `json:"close_price"`
+		}
+		var res []map[string]any
+		for _, s := range syms {
+			q := c.quotes[s]
+			res = append(res, map[string]any{"symbol": s, "bars": []bar{
+				{"2026-12-03T00:00:00Z", q[0]}, {"2026-12-04T00:00:00Z", q[1]},
+			}})
+		}
+		return json.Marshal(map[string]any{"data": map[string]any{"results": res}})
+	}
+	b, err := c.fakeCaller.Call(ctx, tool, args)
+	if err != nil || tool != "get_equity_quotes" || slices.Equal(syms, []string{"SPY"}) {
+		return b, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for _, r := range m["data"].(map[string]any)["results"].([]any) {
+		r := r.(map[string]any)
+		q := r["quote"].(map[string]any)
+		closeP := q["last_trade_price"].(string)
+		c.quotes[r["symbol"].(string)] = [2]string{q["adjusted_previous_close"].(string), closeP}
+		q["previous_close"], q["adjusted_previous_close"], q["previous_close_date"] = closeP, closeP, "2026-12-04"
+	}
+	return json.Marshal(m)
+}
+
+func TestFetchRolledPreviousClose(t *testing.T) {
+	_, fc := newTestFetcher("testdata/live")
+	f := NewFetcher(&rolledCaller{fakeCaller: fc, quotes: map[string][2]string{}})
+	f.Now = func() time.Time { return time.Date(2026, 12, 6, 18, 0, 0, 0, Eastern) }
+	d, err := f.Fetch(context.Background(), "", []string{"AAPL", "MSFT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same moves as TestFetchLive, not 0% against the session's own close.
+	spy, ok := findMove(d.Broad, "SPY")
+	if !ok || !near(spy.Price, 728.14) || !near(spy.Prev, 739.18) {
+		t.Errorf("SPY = %+v, want 728.14 vs 739.18", spy)
+	}
+	if len(d.Sectors) != 11 || d.Sectors[0].Symbol != "XLV" || d.Sectors[10].Symbol != "XLK" {
+		t.Errorf("sectors: first %s last %s (n=%d)", d.Sectors[0].Symbol, d.Sectors[len(d.Sectors)-1].Symbol, len(d.Sectors))
+	}
+	for _, tk := range d.Tickers {
+		if math.Abs(tk.ChangePct) < 0.001 {
+			t.Errorf("%s change = %v, want the real daily move", tk.Symbol, tk.ChangePct)
+		}
+	}
+}
+
 func TestFetchRejectsNonSession(t *testing.T) {
 	f, _ := newTestFetcher("testdata/live")
 	if _, err := f.Fetch(context.Background(), "2026-12-05", nil); err == nil || !strings.Contains(err.Error(), "no trading session") {

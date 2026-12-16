@@ -11,6 +11,8 @@ type quotesResp struct {
 				LastTradePrice        Num    `json:"last_trade_price"`
 				VenueLastTradeTime    string `json:"venue_last_trade_time"`
 				AdjustedPreviousClose Num    `json:"adjusted_previous_close"`
+				PreviousClose         Num    `json:"previous_close"`
+				PreviousCloseDate     string `json:"previous_close_date"`
 				State                 string `json:"state"`
 				HasTraded             bool   `json:"has_traded"`
 			} `json:"quote"`

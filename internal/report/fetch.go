@@ -215,6 +215,12 @@ func (f *Fetcher) indexes(ctx context.Context, d *Data) error {
 func (f *Fetcher) moves(ctx context.Context, d *Data, label string, symbols []string, names map[string]string) (map[string]Move, error) {
 	out := map[string]Move{}
 	if d.Mode == "live" {
+		// Some hours after the close Robinhood rolls previous_close forward
+		// to the session's own close (previous_close_date == d.Date), so
+		// adjusted_previous_close no longer means the day before. Take the
+		// settled close as the price and the prior close from daily bars.
+		rolled := map[string]float64{}
+		var rolledSyms []string
 		for i, chunk := range chunks(symbols, 20) {
 			var q quotesResp
 			if err := f.call(ctx, fmt.Sprintf("%s_quotes_%d", label, i), "get_equity_quotes", map[string]any{"symbols": chunk}, &q); err != nil {
@@ -225,28 +231,23 @@ func (f *Fetcher) moves(ctx context.Context, d *Data, label string, symbols []st
 					d.Notes = append(d.Notes, fmt.Sprintf("%s is not actively trading (state %q).", r.Symbol, r.Quote.State))
 					continue
 				}
+				if r.Quote.PreviousCloseDate >= d.Date && r.Quote.PreviousClose.OK {
+					rolled[r.Symbol] = r.Quote.PreviousClose.V
+					rolledSyms = append(rolledSyms, r.Symbol)
+					continue
+				}
 				if r.Quote.LastTradePrice.OK && r.Quote.AdjustedPreviousClose.OK {
 					out[r.Symbol] = newMove(r.Symbol, names[r.Symbol], r.Quote.LastTradePrice.V, r.Quote.AdjustedPreviousClose.V)
 				}
 			}
 		}
-	} else {
-		for i, chunk := range chunks(symbols, 75) {
-			var h historicalsResp
-			if err := f.call(ctx, fmt.Sprintf("%s_bars_%d", label, i), "get_equity_historicals", map[string]any{
-				"symbols": chunk, "interval": "day",
-				"start_time": addDays(d.Date, -21), "end_time": addDays(d.Date, 1),
-			}, &h); err != nil {
+		if len(rolledSyms) > 0 {
+			if err := f.barMoves(ctx, d, label+"_rolled", rolledSyms, names, rolled, out); err != nil {
 				return nil, err
 			}
-			for _, r := range h.Data.Results {
-				price, ok1 := closeOn(r.Bars, d.Date)
-				prev, ok2 := closeBefore(r.Bars, d.Date)
-				if ok1 && ok2 {
-					out[r.Symbol] = newMove(r.Symbol, names[r.Symbol], price, prev)
-				}
-			}
 		}
+	} else if err := f.barMoves(ctx, d, label, symbols, names, nil, out); err != nil {
+		return nil, err
 	}
 	for _, s := range symbols {
 		if _, ok := out[s]; !ok {
@@ -254,6 +255,31 @@ func (f *Fetcher) moves(ctx context.Context, d *Data, label string, symbols []st
 		}
 	}
 	return out, nil
+}
+
+// barMoves adds moves computed from daily bars: the close before d.Date
+// against price[sym] if given, else the bar close on d.Date.
+func (f *Fetcher) barMoves(ctx context.Context, d *Data, label string, symbols []string, names map[string]string, price map[string]float64, out map[string]Move) error {
+	for i, chunk := range chunks(symbols, 75) {
+		var h historicalsResp
+		if err := f.call(ctx, fmt.Sprintf("%s_bars_%d", label, i), "get_equity_historicals", map[string]any{
+			"symbols": chunk, "interval": "day",
+			"start_time": addDays(d.Date, -21), "end_time": addDays(d.Date, 1),
+		}, &h); err != nil {
+			return err
+		}
+		for _, r := range h.Data.Results {
+			p, ok1 := price[r.Symbol]
+			if price == nil {
+				p, ok1 = closeOn(r.Bars, d.Date)
+			}
+			prev, ok2 := closeBefore(r.Bars, d.Date)
+			if ok1 && ok2 {
+				out[r.Symbol] = newMove(r.Symbol, names[r.Symbol], p, prev)
+			}
+		}
+	}
+	return nil
 }
 
 // lastOnOrBefore returns the last bar that begins on or before date
