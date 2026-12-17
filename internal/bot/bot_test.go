@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,6 +110,44 @@ func TestLoginAlertsOncePerDay(t *testing.T) {
 	}
 	if fc := b.Claude.(*fakeClaude); len(fc.runs) != 0 {
 		t.Fatalf("Claude ran without a connection: %v", fc.runs)
+	}
+}
+
+// After the PC wakes, the network can be down for a minute: the job retries
+// instead of failing.
+func TestConnectRetriesNetworkErrors(t *testing.T) {
+	waits := connectWaits
+	connectWaits = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	defer func() { connectWaits = waits }()
+
+	tries := 0
+	b := &Bot{Logf: func(string, ...any) {}, Connect: func(context.Context) (market.Caller, func(), error) {
+		tries++
+		if tries < 3 {
+			return nil, nil, errors.New("dial tcp: lookup agent.robinhood.com: no such host")
+		}
+		return nil, func() {}, nil
+	}}
+	if _, _, err := b.connect(context.Background()); err != nil || tries != 3 {
+		t.Fatalf("err = %v after %d tries, want success on try 3", err, tries)
+	}
+
+	tries = 0
+	b.Connect = func(context.Context) (market.Caller, func(), error) {
+		tries++
+		return nil, nil, errors.New("no such host")
+	}
+	if _, _, err := b.connect(context.Background()); err == nil || tries != len(connectWaits)+1 {
+		t.Fatalf("err = %v after %d tries, want failure after %d", err, tries, len(connectWaits)+1)
+	}
+
+	tries = 0
+	b.Connect = func(context.Context) (market.Caller, func(), error) {
+		tries++
+		return nil, nil, fmt.Errorf("refresh: %w", rhauth.ErrLoginRequired)
+	}
+	if _, _, err := b.connect(context.Background()); !errors.Is(err, rhauth.ErrLoginRequired) || tries != 1 {
+		t.Fatalf("login error retried: %d tries, err = %v", tries, err)
 	}
 }
 

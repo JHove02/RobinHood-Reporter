@@ -43,6 +43,28 @@ func (b *Bot) trader(c market.Caller) *trade.Trader {
 
 func (b *Bot) statePath() string { return filepath.Join(b.TradingDir, "bot-state.json") }
 
+// connectWaits are the pauses between connection attempts (about 6 minutes
+// in all). Right after the PC wakes from sleep, Wi-Fi and DNS can take a
+// minute or two to come back, and a job that is due fires at once.
+var connectWaits = []time.Duration{15 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 2 * time.Minute}
+
+// connect is Connect with retries. A login problem is not retried: only a
+// person can fix it.
+func (b *Bot) connect(ctx context.Context) (market.Caller, func(), error) {
+	for i := 0; ; i++ {
+		c, closeFn, err := b.Connect(ctx)
+		if err == nil || errors.Is(err, rhauth.ErrLoginRequired) || i == len(connectWaits) {
+			return c, closeFn, err
+		}
+		b.Logf("connect failed (try %d), retrying in %s: %v", i+1, connectWaits[i], err)
+		select {
+		case <-ctx.Done():
+			return nil, nil, err
+		case <-time.After(connectWaits[i]):
+		}
+	}
+}
+
 // alert notifies once per day per key, so a problem every 15 minutes doesn't
 // become a notification every 15 minutes.
 func (b *Bot) alert(key, title, msg string) {
@@ -118,7 +140,7 @@ func (b *Bot) Watch(ctx context.Context) {
 		}
 		return
 	}
-	c, closeFn, err := b.Connect(ctx)
+	c, closeFn, err := b.connect(ctx)
 	if err != nil {
 		b.problem("watch", err)
 		return
@@ -145,7 +167,7 @@ func (b *Bot) Watch(ctx context.Context) {
 // otherwise Claude decides with /trade-run, using the candidates just written.
 func (b *Bot) TradeRun(ctx context.Context, n int) {
 	job := fmt.Sprintf("trade-run-%d", n)
-	c, closeFn, err := b.Connect(ctx)
+	c, closeFn, err := b.connect(ctx)
 	if err != nil {
 		b.problem(job, err)
 		return
@@ -203,7 +225,7 @@ func (b *Bot) Report(ctx context.Context) {
 		return
 	}
 	defer b.report.Unlock()
-	c, closeFn, err := b.Connect(ctx)
+	c, closeFn, err := b.connect(ctx)
 	if err != nil {
 		b.problem("report", err)
 		return
@@ -238,7 +260,7 @@ func (b *Bot) Report(ctx context.Context) {
 // Run starts with a health check and a report catch-up, then ticks every
 // 20 seconds until ctx is done.
 func (b *Bot) Run(ctx context.Context) {
-	if _, closeFn, err := b.Connect(ctx); err != nil {
+	if _, closeFn, err := b.connect(ctx); err != nil {
 		b.problem("health", err)
 	} else {
 		closeFn()

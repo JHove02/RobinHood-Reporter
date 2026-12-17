@@ -44,4 +44,4 @@ const (
 var EnabledStrategies = []string{"dip", "breakout", "momentum"}
 
 // RunTimes are the scheduled decision runs, Central time.
-var RunTimes = []string{"09:15", "11:45", "14:15"}
+var RunTimes = []string{"09:15", "11:45", "14:30"}
