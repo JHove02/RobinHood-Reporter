@@ -25,3 +25,6 @@ Thumbs.db
 
 # Verification runs and evidence (verify-rh-reporter skill)
 /.verify/
+
+# Trading: proposals, ledger, logs, market-data cache, backtest results
+/trading/

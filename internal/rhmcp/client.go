@@ -52,6 +52,26 @@ func (c *Client) ToolNames(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
+// ToolSchema returns a tool's description and input schema from the server's
+// tool list. Like ToolNames it only lists tools; it never calls one, so it is
+// safe for tools the guard denies (e.g. to learn an order tool's parameters).
+func (c *Client) ToolSchema(ctx context.Context, name string) (string, json.RawMessage, error) {
+	for tool, err := range c.session.Tools(ctx, nil) {
+		if err != nil {
+			return "", nil, fmt.Errorf("rhmcp: list tools: %w", err)
+		}
+		if tool.Name != name && guard.ServerPrefix+tool.Name != name {
+			continue
+		}
+		raw, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			return "", nil, fmt.Errorf("rhmcp: %s: encode schema: %w", name, err)
+		}
+		return tool.Description, raw, nil
+	}
+	return "", nil, fmt.Errorf("rhmcp: no tool named %q on the server", name)
+}
+
 // Call invokes a read-only tool and returns its JSON payload. It refuses any
 // tool the guard does not Allow, before anything is sent to the server.
 func (c *Client) Call(ctx context.Context, tool string, args map[string]any) (json.RawMessage, error) {

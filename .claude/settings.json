@@ -78,7 +78,11 @@
       "mcp__robinhood-trading__get_limited_margin_upgrade_info",
       "mcp__robinhood-trading__get_option_level_upgrade_info",
       "Edit(.claude/settings.json)",
-      "Edit(internal/guard/guard.go)"
+      "Edit(internal/guard/guard.go)",
+      "Edit(internal/trade/limits.go)",
+      "Edit(config/trading.local.json)",
+      "Edit(trading/ledger.json)",
+      "Bash(go run ./cmd/trader resume*)"
     ]
   },
   "hooks": {
