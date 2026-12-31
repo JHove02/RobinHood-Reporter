@@ -91,7 +91,7 @@ func (f *Fetcher) Fetch(ctx context.Context, date string, watch []string) (*Data
 	}
 	d := &Data{
 		Date:        date,
-		NextSession: nextWeekday(date),
+		NextSession: nextSession(date),
 		GeneratedAt: f.Now().In(Eastern).Format(time.RFC3339),
 	}
 	switch {
