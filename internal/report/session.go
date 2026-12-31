@@ -66,19 +66,73 @@ func closeBefore(bars []bar, d string) (float64, bool) {
 	return val, ok
 }
 
-// nextWeekday is the next Monday–Friday after d. Market holidays are not
-// known here; the writer is told to treat the date as the next likely session.
-func nextWeekday(d string) string {
+// nextSession is the next Monday–Friday after d that isn't an NYSE holiday.
+// Unscheduled closures (such as national days of mourning) are not known here.
+func nextSession(d string) string {
 	t, err := time.Parse(dateLayout, d)
 	if err != nil {
 		return ""
 	}
 	for {
 		t = t.AddDate(0, 0, 1)
-		if wd := t.Weekday(); wd != time.Saturday && wd != time.Sunday {
+		if wd := t.Weekday(); wd != time.Saturday && wd != time.Sunday && !marketHoliday(t) {
 			return t.Format(dateLayout)
 		}
 	}
+}
+
+// marketHoliday reports whether weekday t is a scheduled NYSE full-day closure.
+func marketHoliday(t time.Time) bool {
+	y, m, d := t.Date()
+	monday := t.Weekday() == time.Monday
+	switch {
+	case m == time.January && monday && d >= 15 && d <= 21: // Martin Luther King Jr. Day
+		return true
+	case m == time.February && monday && d >= 15 && d <= 21: // Presidents' Day
+		return true
+	case m == time.May && monday && d >= 25: // Memorial Day
+		return true
+	case m == time.September && monday && d <= 7: // Labor Day
+		return true
+	case m == time.November && t.Weekday() == time.Thursday && d >= 22 && d <= 28: // Thanksgiving
+		return true
+	}
+	if t.Format(dateLayout) == easter(y).AddDate(0, 0, -2).Format(dateLayout) { // Good Friday
+		return true
+	}
+	if fixedHoliday(t) {
+		return true
+	}
+	// A fixed-date holiday on Sunday is observed on Monday, and one on Saturday
+	// on Friday, except New Year's Day: NYSE stays open on Friday, December 31.
+	if monday {
+		return fixedHoliday(t.AddDate(0, 0, -1))
+	}
+	return t.Weekday() == time.Friday && d != 31 && fixedHoliday(t.AddDate(0, 0, 1))
+}
+
+// fixedHoliday reports New Year's Day, Juneteenth, July 4 and Christmas.
+func fixedHoliday(t time.Time) bool {
+	switch _, m, d := t.Date(); m {
+	case time.January:
+		return d == 1
+	case time.June:
+		return d == 19
+	case time.July:
+		return d == 4
+	case time.December:
+		return d == 25
+	}
+	return false
+}
+
+// easter is Easter Sunday of year y (the anonymous Gregorian algorithm).
+func easter(y int) time.Time {
+	a, b, c := y%19, y/100, y%100
+	h := (19*a + b - b/4 - (b-(b+8)/25+1)/3 + 15) % 30
+	l := (32 + 2*(b%4) + 2*(c/4) - h - c%4) % 7
+	n := h + l - 7*((a+11*h+22*l)/451) + 114
+	return time.Date(y, time.Month(n/31), n%31+1, 0, 0, 0, 0, time.UTC)
 }
 
 func addDays(d string, n int) string {

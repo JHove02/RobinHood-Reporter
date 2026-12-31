@@ -340,11 +340,27 @@ func TestMissing(t *testing.T) {
 	}
 }
 
-func TestNextWeekday(t *testing.T) {
-	cases := map[string]string{"2026-12-04": "2026-12-07", "2026-12-07": "2026-12-08", "2026-12-05": "2026-12-07"}
+func TestNextSession(t *testing.T) {
+	cases := map[string]string{
+		"2026-12-04": "2026-12-07",
+		"2026-12-07": "2026-12-08",
+		"2026-12-05": "2026-12-07",
+		"2026-12-31": "2027-01-04", // New Year's Day on a Friday
+		"2027-01-15": "2027-01-19", // Martin Luther King Jr. Day
+		"2027-02-12": "2027-02-16", // Presidents' Day
+		"2027-03-25": "2027-03-29", // Good Friday
+		"2026-04-02": "2026-04-06", // Good Friday
+		"2027-05-28": "2027-06-01", // Memorial Day
+		"2027-06-17": "2027-06-21", // Juneteenth on Saturday, observed Friday
+		"2027-07-02": "2027-07-06", // July 4 on Sunday, observed Monday
+		"2027-09-03": "2027-09-07", // Labor Day
+		"2027-11-24": "2027-11-26", // Thanksgiving
+		"2027-12-23": "2027-12-27", // Christmas on Saturday, observed Friday
+		"2027-12-30": "2027-12-31", // New Year's Day on Saturday: Friday stays open
+	}
 	for in, want := range cases {
-		if got := nextWeekday(in); got != want {
-			t.Errorf("nextWeekday(%s) = %s, want %s", in, got, want)
+		if got := nextSession(in); got != want {
+			t.Errorf("nextSession(%s) = %s, want %s", in, got, want)
 		}
 	}
 }
